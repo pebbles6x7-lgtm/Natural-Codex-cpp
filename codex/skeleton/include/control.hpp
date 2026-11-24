@@ -23,6 +23,7 @@ public:
     Side getSide() const;
     Coordinate getCursor() const;
     DrawSource getDrawSource() const;
+    bool getHint() const;
 
     // The card or objective under the observe cursor; at most one is set.
     const Card* getFocusedCard(const Game& game) const;
@@ -47,6 +48,7 @@ private:
     int focus;
     Coordinate cursor;
     int sourceIndex;
+    bool hint;
 };
 
 }   // namespace codex

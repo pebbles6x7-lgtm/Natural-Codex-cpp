@@ -30,7 +30,7 @@ public:
     virtual CardKind getKind() const = 0;
     virtual std::optional<Kingdom> getKingdom() const = 0;
 
-    // Never covered.
+    // Not corners: a permanent resource cannot be covered.
     virtual std::vector<Symbol> getPermanent(Side s) const = 0;
 
     virtual bool canPay(const SymbolCounts& visibleBefore) const;
@@ -108,8 +108,8 @@ SymbolCounts symbolsOf(const Card& card, Side side);
 
 // objectives
 
-// Identity and value only. The pattern and the colours live in scoreObjective,
-// looked up by id.
+// Identity, value and the rule it counts by: how to score, and the two symbols the
+// pattern needs.
 class Objective {
 public:
     Objective(int id, std::string name, int points, ObjectiveKind kind, Symbol first,

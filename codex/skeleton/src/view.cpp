@@ -1,5 +1,7 @@
 #include "view.hpp"
 
+#include "recommend.hpp"
+
 #include <algorithm>
 #include <iostream>
 #include <ostream>
@@ -266,7 +268,8 @@ int boardRow(const Origin& origin, Coordinate c) {
     return origin.row + (c.getY() - origin.minY) * kPitchY;
 }
 
-void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session& session) {
+void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session& session,
+               const Recommendation& hint) {
     const Player& player =
         game.getPlayers()[static_cast<std::size_t>(session.getPlayerIndex())];
     const Board& board = player.getBoard();
@@ -294,10 +297,25 @@ void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session
                  boardRow(origin, placed.getPosition()), *placed.getCard(), placed.getSide());
     }
 
-    // The ghost goes last: it marks the footprint of the card about to be placed.
+    // Brackets around the middle cell: the only part of a card no neighbour can cover.
+    if (hint.hasPlacement) {
+        const int column = boardColumn(origin, hint.position) + kBarFirst;
+        const int row = boardRow(origin, hint.position) + kMiddleRow;
+        canvas.put(column, row, "[", Color::Yellow);
+        canvas.put(column + 2, row, "]", Color::Yellow);
+    }
+
+    // The card itself goes last: seeing it on the board is the whole point of the preview.
     if (session.getPhase() == Phase::Place) {
-        drawBox(canvas, boardColumn(origin, session.getCursor()),
-                boardRow(origin, session.getCursor()), kCardWidth, kCardHeight, Color::White);
+        const Card* card = player.getHandCard(session.getHandIndex());
+        if (card != nullptr) {
+            const int column = boardColumn(origin, session.getCursor());
+            const int row = boardRow(origin, session.getCursor());
+            drawCard(canvas, column, row, *card, session.getSide());
+            // Brackets say the card is not down yet; the value stays readable between them.
+            canvas.put(column + kBarFirst, row + kMiddleRow, "[", Color::White);
+            canvas.put(column + kBarFirst + 2, row + kMiddleRow, "]", Color::White);
+        }
     }
 }
 
@@ -308,15 +326,17 @@ int activeSource(const Session& session) {
 }
 
 void drawRow(Canvas& canvas, const Layout& layout, const Rect& area, const char* label,
-             const Card* const* cards, int count, int active, Side side, const Card* focused) {
+             const Card* const* cards, int count, int active, Side side, const Card* focused,
+             int hinted) {
     canvas.put(area.getColumn(), area.getRow() + kMiddleRow, label, Color::Gray);
 
     for (int i = 0; i < count; ++i) {
         if (cards[i] == nullptr) continue;
         const bool isActive = (i == active);
+        const Color number = i == hinted ? Color::Yellow
+                                        : (isActive ? Color::White : Color::Gray);
         drawSlot(canvas, layout.getSlotColumn(i), area.getRow(), i + 1, *cards[i],
-                 isActive ? side : Side::Front, isActive || cards[i] == focused,
-                 isActive ? Color::White : Color::Gray);
+                 isActive ? side : Side::Front, isActive || cards[i] == focused, number);
     }
 }
 
@@ -412,7 +432,7 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
     }
 }
 
-// The two objective cards a player is dealt, one line each.
+// The two secret objectives on offer; the player keeps one of them.
 void drawChoice(Canvas& canvas, const Layout& layout, const Game& game) {
     const Player& chooser =
         game.getPlayers()[static_cast<std::size_t>(game.getSecretChooser())];
@@ -558,8 +578,6 @@ void Canvas::put(int column, int row, std::string_view text, Color color) {
 std::string Canvas::toAnsi(const Canvas& previous) const {
     const bool sameShape = previous.columns == columns && previous.rows == rows;
     std::string out;
-    int cursorRow = -2;
-    int cursorColumn = -2;
     Color cursorColor = Color::Default;
 
     for (int row = 0; row < rows; ++row) {
@@ -569,16 +587,15 @@ std::string Canvas::toAnsi(const Canvas& previous) const {
                 && previous.colors[index] == colors[index]) {
                 continue;
             }
-            if (row != cursorRow || column != cursorColumn) {
-                out += "\x1b[" + std::to_string(row + 1) + ';' + std::to_string(column + 1) + 'H';
-            }
+            // Every cell is placed by an absolute move. Tracking the cursor would be one
+            // escape shorter, but a glyph the terminal draws wider than one cell would then
+            // push the rest of the row, and the leftovers of the previous frame would stay.
+            out += "\x1b[" + std::to_string(row + 1) + ';' + std::to_string(column + 1) + 'H';
             if (colors[index] != cursorColor) {
                 out += ansiColor(colors[index]);
                 cursorColor = colors[index];
             }
             appendUtf8(out, chars[index]);
-            cursorRow = row;
-            cursorColumn = column + 1;
         }
     }
     if (!out.empty()) out += "\x1b[0m";
@@ -701,13 +718,32 @@ void render(const Game& game, const Session& session, Canvas& canvas) {
     const bool observing = session.getPhase() == Phase::Observe;
     const Card* focused = observing ? session.getFocusedCard(game) : nullptr;
 
-    canvas.put(0, 0, "arrows: move  1-3: play  r: flip  space: confirm  Q: quit", Color::Gray);
-    drawBoard(canvas, layout.getBoard(), game, session);
+    // The hint is advice for the untouched turn; once a card is being placed the
+    // cursor is the only marker on the board.
+    Recommendation hint;
+    if (session.getHint() && session.getPhase() != Phase::Place) {
+        hint = recommend(game, session.getPlayerIndex());
+    }
+    const int hintedHand = hint.hasPlacement ? hint.handIndex : -1;
+    const int hintedSlot = hint.hasPlacement || session.getPhase() != Phase::Draw
+                               ? -1
+                               : static_cast<int>(hint.source);
+
+    canvas.put(0, 0, "arrows: move  1-3: play  r: flip  space: confirm  h: hint  Q: quit",
+               Color::Gray);
+    drawBoard(canvas, layout.getBoard(), game, session, hint);
     drawRow(canvas, layout, layout.getCentre(), "centre", game.getCentre().data(), 4,
-            activeSource(session), Side::Front, focused);
+            activeSource(session), Side::Front, focused,
+            session.getPhase() == Phase::Draw ? hintedSlot : -1);
+    // The hand shows the side the player would place with, so flipping is visible there too.
+    int handActive = observing ? -1 : session.getHandIndex();
+    if (observing) {
+        for (int i = 0; i < player.getHandSize(); ++i) {
+            if (player.getHandCard(i) == focused) handActive = i;
+        }
+    }
     drawRow(canvas, layout, layout.getHand(), "hand", player.getHand().data(),
-            player.getHandSize(), observing ? -1 : session.getHandIndex(), session.getSide(),
-            focused);
+            player.getHandSize(), handActive, session.getSide(), focused, hintedHand);
     drawSidePanel(canvas, layout.getPanel(), game, session);
 }
 

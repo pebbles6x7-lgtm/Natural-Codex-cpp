@@ -71,7 +71,8 @@ Session::Session()
       side(Side::Front),
       focus(0),
       cursor(0, 0),
-      sourceIndex(0) {}
+      sourceIndex(0),
+      hint(false) {}
 
 Phase Session::getPhase() const { return phase; }
 
@@ -86,6 +87,8 @@ Coordinate Session::getCursor() const { return cursor; }
 DrawSource Session::getDrawSource() const {
     return static_cast<DrawSource>(sourceIndex);
 }
+
+bool Session::getHint() const { return hint; }
 
 const Card* Session::getFocusedCard(const Game& game) const {
     return focusAt(game).first;
@@ -123,6 +126,11 @@ void Session::moveFocus(const Game& game, int delta) {
 
 std::string Session::handleKey(char key, Game& game, Recorder& recorder) {
     if (key == 0) return {};
+
+    if (key == 'h') {
+        hint = !hint;
+        return {};
+    }
 
     // Nothing else can happen until everybody has picked a secret objective.
     if (game.getSecretChooser() >= 0) {
