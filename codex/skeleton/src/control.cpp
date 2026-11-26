@@ -6,6 +6,9 @@ namespace codex {
 
 namespace {
 
+// The four centre slots and the two decks, in the order the player cycles them.
+constexpr int kDrawSources = 6;
+
 // Nearest candidate in the given direction: prefer the one that stays close to
 // the current row or column, so the cursor never leaves the legal positions.
 Coordinate step(const std::vector<Coordinate>& candidates, Coordinate from, char direction) {
@@ -127,6 +130,7 @@ void Session::moveFocus(const Game& game, int delta) {
 std::string Session::handleKey(char key, Game& game, Recorder& recorder) {
     if (key == 0) return {};
 
+    // Keys that mean the same thing whatever the phase.
     if (key == 'h') {
         hint = !hint;
         return {};
@@ -134,92 +138,109 @@ std::string Session::handleKey(char key, Game& game, Recorder& recorder) {
 
     // Nothing else can happen until everybody has picked a secret objective.
     if (game.getSecretChooser() >= 0) {
-        if (key == '1' || key == '2') {
-            game.chooseSecretObjective(key - '1');
-            recorder.recordChoice(key - '1');
-        }
+        if (key != '1' && key != '2') return {};
+        game.chooseSecretObjective(key - '1');
+        recorder.recordChoice(key - '1');
         return {};
     }
 
-    if (phase == Phase::Observe) {
-        if (key == 'L' || key == 'U') {
-            moveFocus(game, -1);
-            return {};
-        }
-        if (key == 'R' || key == 'D') {
-            moveFocus(game, 1);
-            return {};
-        }
-        if (key == 'r') {
-            side = flip(side);
-            return {};
-        }
-        if (key >= '1' && key <= '3') {
-            handIndex = key - '1';
-            const Player& player =
-                game.getPlayers()[static_cast<std::size_t>(playerIndex)];
-            const Card* card = player.getHandCard(handIndex);
-            if (side == Side::Front && !card->canPay(player.getBoard().getVisibleSymbols())) {
-                return "you cannot pay for this card, press r to play it face down";
-            }
-            const std::vector<Coordinate> candidates = getCandidates(game);
-            if (candidates.empty()) return "no free corner to attach this card";
-            cursor = candidates.front();
-            phase = Phase::Place;
-            return {};
-        }
-        return {};
+    switch (phase) {
+        case Phase::Observe: return observeKey(key, game);
+        case Phase::Place:   return placeKey(key, game, recorder);
+        case Phase::Draw:    return drawKey(key, game, recorder);
     }
-
-    if (phase == Phase::Place) {
-        if (key == 'w' || (key >= '1' && key <= '3')) {
-            phase = Phase::Observe;
-            return {};
-        }
-        if (key == 'r' || key == 'L' || key == 'R' || key == 'U' || key == 'D') {
-            if (key == 'r') side = flip(side);
-            const std::vector<Coordinate> candidates = getCandidates(game);
-            if (candidates.empty()) return {};
-            cursor = key == 'r' ? candidates.front() : step(candidates, cursor, key);
-            return {};
-        }
-        if (key == ' ') {
-            try {
-                game.playCard(playerIndex, handIndex, side, cursor);
-            } catch (const Exception& error) {
-                return error.getInfo();
-            }
-            recorder.recordPlay(playerIndex, handIndex, side, cursor);
-            phase = Phase::Draw;
-            sourceIndex = 0;
-            return {};
-        }
-        return {};
-    }
-
-    if (phase == Phase::Draw) {
-        if (key == 'L' || key == 'U') {
-            sourceIndex = (sourceIndex + 5) % 6;
-            return {};
-        }
-        if (key == 'R' || key == 'D') {
-            sourceIndex = (sourceIndex + 1) % 6;
-            return {};
-        }
-        if (key == ' ') {
-            try {
-                game.drawCard(playerIndex, static_cast<DrawSource>(sourceIndex));
-            } catch (const Exception& error) {
-                return error.getInfo();
-            }
-            recorder.recordDraw(playerIndex, static_cast<DrawSource>(sourceIndex));
-            beginTurn(game.getCurrentPlayerIndex());
-            return {};
-        }
-        return {};
-    }
-
     return {};
 }
+
+std::string Session::observeKey(char key, Game& game) {
+    if (key == 'L' || key == 'U') {
+        moveFocus(game, -1);
+        return {};
+    }
+    if (key == 'R' || key == 'D') {
+        moveFocus(game, 1);
+        return {};
+    }
+    if (key == 'r') {
+        side = flip(side);
+        return {};
+    }
+    if (key < '1' || key > '3') return {};
+    return startPlacement(game, key - '1');
+}
+
+std::string Session::startPlacement(Game& game, int index) {
+    handIndex = index;
+    const Player& player = game.getPlayers()[static_cast<std::size_t>(playerIndex)];
+    const Card* card = player.getHandCard(handIndex);
+    if (side == Side::Front && !card->canPay(player.getBoard().getVisibleSymbols())) {
+        return "you cannot pay for this card, press r to play it face down";
+    }
+    const std::vector<Coordinate> candidates = getCandidates(game);
+    if (candidates.empty()) return "no free corner to attach this card";
+    cursor = candidates.front();
+    phase = Phase::Place;
+    return {};
+}
+
+std::string Session::placeKey(char key, Game& game, Recorder& recorder) {
+    if (key == 'w' || (key >= '1' && key <= '3')) {
+        phase = Phase::Observe;
+        return {};
+    }
+    if (key == ' ') {
+        try {
+            game.playCard(playerIndex, handIndex, side, cursor);
+        } catch (const Exception& error) {
+            return error.getInfo();
+        }
+        recorder.recordPlay(playerIndex, handIndex, side, cursor);
+        phase = Phase::Draw;
+        sourceIndex = 0;
+        return {};
+    }
+
+    const bool flipped = key == 'r';
+    const bool moved = key == 'L' || key == 'R' || key == 'U' || key == 'D';
+    if (!flipped && !moved) return {};
+    if (flipped) side = flip(side);
+
+    const std::vector<Coordinate> candidates = getCandidates(game);
+    if (candidates.empty()) return {};
+    if (flipped) {
+        reanchor(candidates);
+    } else {
+        cursor = step(candidates, cursor, key);
+    }
+    return {};
+}
+
+void Session::reanchor(const std::vector<Coordinate>& candidates) {
+    // Flipping the side can rule the cursor out; the first candidate is always legal.
+    if (std::find(candidates.begin(), candidates.end(), cursor) == candidates.end()) {
+        cursor = candidates.front();
+    }
+}
+
+std::string Session::drawKey(char key, Game& game, Recorder& recorder) {
+    if (key == 'L' || key == 'U') {
+        sourceIndex = (sourceIndex + kDrawSources - 1) % kDrawSources;
+        return {};
+    }
+    if (key == 'R' || key == 'D') {
+        sourceIndex = (sourceIndex + 1) % kDrawSources;
+        return {};
+    }
+    if (key != ' ') return {};
+    try {
+        game.drawCard(playerIndex, static_cast<DrawSource>(sourceIndex));
+    } catch (const Exception& error) {
+        return error.getInfo();
+    }
+    recorder.recordDraw(playerIndex, static_cast<DrawSource>(sourceIndex));
+    beginTurn(game.getCurrentPlayerIndex());
+    return {};
+}
+
 
 }   // namespace codex

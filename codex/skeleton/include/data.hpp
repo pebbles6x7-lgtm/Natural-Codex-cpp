@@ -107,22 +107,22 @@ inline const std::vector<std::unique_ptr<Card>>& cards() {
 
 inline const std::vector<Objective>& objectives() {
     static const std::vector<Objective> table = {
-        Objective(87, "Diagonal Red!", 2, ObjectiveKind::Diagonal, Symbol::Fungi, Symbol::None),
-        Objective(88, "Diagonal Green!", 2, ObjectiveKind::Diagonal, Symbol::Plant, Symbol::None),
-        Objective(89, "Diagonal Blue!", 2, ObjectiveKind::Diagonal, Symbol::Animal, Symbol::None),
-        Objective(90, "Diagonal Purple!", 2, ObjectiveKind::Diagonal, Symbol::Insect, Symbol::None),
-        Objective(91, "L-Shaped Red!", 3, ObjectiveKind::Elbow, Symbol::Fungi, Symbol::Plant),
-        Objective(92, "L-Shaped Green!", 3, ObjectiveKind::Elbow, Symbol::Plant, Symbol::Insect),
-        Objective(93, "L-Shaped Blue!", 3, ObjectiveKind::Elbow, Symbol::Animal, Symbol::Fungi),
-        Objective(94, "L-Shaped Purple!", 3, ObjectiveKind::Elbow, Symbol::Insect, Symbol::Animal),
-        Objective(95, "Fungi Collector!", 2, ObjectiveKind::KingdomTriples, Symbol::Fungi, Symbol::None),
-        Objective(96, "Plant Collector!", 2, ObjectiveKind::KingdomTriples, Symbol::Plant, Symbol::None),
-        Objective(97, "Animal Collector!", 2, ObjectiveKind::KingdomTriples, Symbol::Animal, Symbol::None),
-        Objective(98, "Insect Collector!", 2, ObjectiveKind::KingdomTriples, Symbol::Insect, Symbol::None),
-        Objective(99, "Item Collector!", 3, ObjectiveKind::ObjectSet, Symbol::None, Symbol::None),
-        Objective(100, "Scroll Collector!", 2, ObjectiveKind::ObjectPairs, Symbol::Scroll, Symbol::None),
-        Objective(101, "Potion Collector!", 2, ObjectiveKind::ObjectPairs, Symbol::Potion, Symbol::None),
-        Objective(102, "Feather Collector!", 2, ObjectiveKind::ObjectPairs, Symbol::Feather, Symbol::None),
+        Objective(87, "Diagonal Red!", 2),
+        Objective(88, "Diagonal Green!", 2),
+        Objective(89, "Diagonal Blue!", 2),
+        Objective(90, "Diagonal Purple!", 2),
+        Objective(91, "L-Shaped Red!", 3),
+        Objective(92, "L-Shaped Green!", 3),
+        Objective(93, "L-Shaped Blue!", 3),
+        Objective(94, "L-Shaped Purple!", 3),
+        Objective(95, "Fungi Collector!", 2),
+        Objective(96, "Plant Collector!", 2),
+        Objective(97, "Animal Collector!", 2),
+        Objective(98, "Insect Collector!", 2),
+        Objective(99, "Item Collector!", 3),
+        Objective(100, "Scroll Collector!", 2),
+        Objective(101, "Potion Collector!", 2),
+        Objective(102, "Feather Collector!", 2),
     };
     return table;
 }

@@ -70,6 +70,17 @@ enum class ObjectiveKind : std::uint8_t {
 
 // Fixed and PerCoveredCorner first, then the three object variants in the same
 // order as Object, so "which object" is an offset from PerFeather.
+// The orientation of a pattern, taken straight from the card data.
+enum class Direction : std::uint8_t {
+    None = 0,
+    BottomRightCorner = 1,
+    BottomLeftCorner = 2,
+    TopRightCorner = 3,
+    TopLeftCorner = 4,
+    BottomLeftToTopRight = 5,
+    TopLeftToBottomRight = 6,
+};
+
 enum class GoldScoring : std::uint8_t {
     Fixed = 0,
     PerCoveredCorner = 1,

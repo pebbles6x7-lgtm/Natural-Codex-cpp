@@ -121,9 +121,32 @@ void GoldCard::print(std::ostream& out) const {
 
 // objective
 
-Objective::Objective(int id, std::string name, int points, ObjectiveKind kind, Symbol first,
-                     Symbol second)
-    : id(id), name(std::move(name)), points(points), kind(kind), first(first), second(second) {}
+Objective::Objective(int id, std::string name, int points)
+    : id(id), name(std::move(name)), points(points) {}
+
+// The sixteen objective cards, each bound to its rule by id. Nothing else reads the
+// card data, so a change here is a change to the rule and to nothing else.
+ObjectiveShape shapeOf(const Objective& objective) {
+    switch (objective.getId()) {
+        case 87: return {ObjectiveKind::Diagonal, Symbol::Fungi, Symbol::None, Direction::BottomLeftToTopRight};
+        case 88: return {ObjectiveKind::Diagonal, Symbol::Plant, Symbol::None, Direction::TopLeftToBottomRight};
+        case 89: return {ObjectiveKind::Diagonal, Symbol::Animal, Symbol::None, Direction::BottomLeftToTopRight};
+        case 90: return {ObjectiveKind::Diagonal, Symbol::Insect, Symbol::None, Direction::TopLeftToBottomRight};
+        case 91: return {ObjectiveKind::Elbow, Symbol::Fungi, Symbol::Plant, Direction::BottomRightCorner};
+        case 92: return {ObjectiveKind::Elbow, Symbol::Plant, Symbol::Insect, Direction::BottomLeftCorner};
+        case 93: return {ObjectiveKind::Elbow, Symbol::Animal, Symbol::Fungi, Direction::TopRightCorner};
+        case 94: return {ObjectiveKind::Elbow, Symbol::Insect, Symbol::Animal, Direction::TopLeftCorner};
+        case 95: return {ObjectiveKind::KingdomTriples, Symbol::Fungi, Symbol::None, Direction::None};
+        case 96: return {ObjectiveKind::KingdomTriples, Symbol::Plant, Symbol::None, Direction::None};
+        case 97: return {ObjectiveKind::KingdomTriples, Symbol::Animal, Symbol::None, Direction::None};
+        case 98: return {ObjectiveKind::KingdomTriples, Symbol::Insect, Symbol::None, Direction::None};
+        case 99: return {ObjectiveKind::ObjectSet, Symbol::None, Symbol::None, Direction::None};
+        case 100: return {ObjectiveKind::ObjectPairs, Symbol::Scroll, Symbol::None, Direction::None};
+        case 101: return {ObjectiveKind::ObjectPairs, Symbol::Potion, Symbol::None, Direction::None};
+        case 102: return {ObjectiveKind::ObjectPairs, Symbol::Feather, Symbol::None, Direction::None};
+        default: throw Exception("unknown objective id " + std::to_string(objective.getId()));
+    }
+}
 
 int Objective::getId() const { return id; }
 
@@ -131,11 +154,13 @@ const std::string& Objective::getName() const { return name; }
 
 int Objective::getPoints() const { return points; }
 
-ObjectiveKind Objective::getKind() const { return kind; }
 
-Symbol Objective::getFirst() const { return first; }
 
-Symbol Objective::getSecond() const { return second; }
+
+
+
+
+
 
 void Objective::print(std::ostream& out) const {
     out << '#' << id << " \"" << name << "\" " << points << "pt";
@@ -308,6 +333,24 @@ void Board::print(std::ostream& out) const {
 
 // objectives
 
+Coordinate lineStep(Direction direction) {
+    switch (direction) {
+        case Direction::BottomLeftToTopRight: return {1, -1};
+        case Direction::TopLeftToBottomRight: return {1, 1};
+        default: return {0, 0};
+    }
+}
+
+Coordinate elbowArms(Direction direction) {
+    switch (direction) {
+        case Direction::BottomRightCorner:
+        case Direction::TopRightCorner: return {-1, 0};
+        case Direction::BottomLeftCorner:
+        case Direction::TopLeftCorner: return {1, 0};
+        default: return {0, 0};
+    }
+}
+
 namespace {
 
 // A symbol counts once for every visible corner and every printed resource.
@@ -315,50 +358,27 @@ int visibleCount(const Board& board, Symbol symbol) {
     return board.getVisibleSymbols().getCount(symbol);
 }
 
-// Three cards of one kingdom in a straight diagonal, in either orientation.
-// A line is cut into maximal runs of adjacent cards; every three in a run count.
-int diagonalScore(const Board& board, Symbol kingdom, int points) {
+// Every three cards of one kingdom in a straight line along the objective's own
+// direction count as a pattern; the opposite diagonal does not count.
+int diagonalScore(const Objective& objective, const Board& board) {
+    const ObjectiveShape shape = shapeOf(objective);
+    const Symbol kingdom = shape.first;
+    const Coordinate step = lineStep(shape.direction);
+    const Coordinate back{-step.getX(), -step.getY()};
     int triples = 0;
-    for (int direction = 0; direction < 2; ++direction) {
-        std::map<int, std::vector<const PlacedCard*>> lines;
-        for (const PlacedCard& placed : board.getCards()) {
-            const Coordinate c = placed.getPosition();
-            const int key = direction == 0 ? c.getX() + c.getY() : c.getX() - c.getY();
-            lines[key].push_back(&placed);
-        }
-        for (const auto& entry : lines) {
-            std::vector<const PlacedCard*> line = entry.second;
-            std::sort(line.begin(), line.end(), [](const PlacedCard* a, const PlacedCard* b) {
-                return a->getPosition().getX() < b->getPosition().getX();
-            });
-            int run = 0;
-            const PlacedCard* previous = nullptr;
-            for (const PlacedCard* current : line) {
-                const std::optional<Kingdom> card = current->getCard()->getKingdom();
-                const bool matches = card && symbolOf(*card) == kingdom;
-                bool adjacent = false;
-                if (previous != nullptr) {
-                    const int dx = current->getPosition().getX() - previous->getPosition().getX();
-                    const int dy = current->getPosition().getY() - previous->getPosition().getY();
-                    adjacent = dx == 1 && (dy == 1 || dy == -1);
-                }
-                if (matches && adjacent) {
-                    ++run;
-                } else {
-                    triples += run / 3;
-                    run = matches ? 1 : 0;
-                }
-                previous = current;
-            }
-            triples += run / 3;
-        }
+    for (const PlacedCard& placed : board.getCards()) {
+        if (kingdomOf(*placed.getCard()) != kingdom) continue;
+        const PlacedCard* before = board.getPlacedCard(placed.getPosition() + back);
+        if (before != nullptr && kingdomOf(*before->getCard()) == kingdom) continue;
+        triples += (1 + runLength(board, placed.getPosition(), step, kingdom)) / 3;
     }
-    return triples * points;
+    return triples * objective.getPoints();
 }
 
-// Three cards forming an elbow: the corner card is `first`, one arm is `first`
-// and the other arm is `second`. A card belongs to at most one pattern, so the
-// score is the largest set of pairwise disjoint elbows.
+// Three cards forming an elbow: the single card is `second`, and the two cards of
+// `first` sit one above the other on the side the objective names. A card belongs
+// to at most one pattern, so the score is the largest set of pairwise disjoint
+// elbows.
 void packElbows(const std::vector<std::array<Coordinate, 3>>& elbows, std::size_t index,
                 const std::vector<Coordinate>& used, int chosen, int& best) {
     if (chosen + static_cast<int>(elbows.size() - index) <= best) return;
@@ -379,63 +399,82 @@ void packElbows(const std::vector<std::array<Coordinate, 3>>& elbows, std::size_
     packElbows(elbows, index + 1, used, chosen, best);
 }
 
-int elbowScore(const Board& board, Symbol first, Symbol second, int points) {
+int elbowScore(const Objective& objective, const Board& board) {
+    const ObjectiveShape shape = shapeOf(objective);
+    const Symbol pair = shape.first;
+    const Symbol single = shape.second;
+    const Coordinate column{elbowArms(shape.direction).getX(), 0};
+
     std::vector<std::array<Coordinate, 3>> elbows;
-    for (const PlacedCard& corner : board.getCards()) {
-        const std::optional<Kingdom> cornerKingdom = corner.getCard()->getKingdom();
-        if (!cornerKingdom || symbolOf(*cornerKingdom) != first) continue;
+    for (const PlacedCard& card : board.getCards()) {
+        if (kingdomOf(*card.getCard()) != single) continue;
 
-        for (int a = 0; a < 4; ++a) {
-            const CornerPosition directionA = static_cast<CornerPosition>(a);
-            const PlacedCard* armA = board.getPlacedCard(corner.getPosition() + offsetOf(directionA));
-            if (armA == nullptr) continue;
-            const std::optional<Kingdom> kingdomA = armA->getCard()->getKingdom();
-            if (!kingdomA) continue;
-
-            for (int b = a + 1; b < 4; ++b) {
-                if (b == static_cast<int>(opposite(directionA))) continue;
-                const CornerPosition secondDirection = static_cast<CornerPosition>(b);
-                const PlacedCard* armB =
-                    board.getPlacedCard(corner.getPosition() + offsetOf(secondDirection));
-                if (armB == nullptr) continue;
-                const std::optional<Kingdom> kingdomB = armB->getCard()->getKingdom();
-                if (!kingdomB) continue;
-
-                const Symbol symbolA = symbolOf(*kingdomA);
-                const Symbol symbolB = symbolOf(*kingdomB);
-                const bool fits = (symbolA == first && symbolB == second)
-                               || (symbolA == second && symbolB == first);
-                if (fits) {
-                    elbows.push_back({corner.getPosition(), armA->getPosition(),
-                                      armB->getPosition()});
-                }
-            }
-        }
+        const PlacedCard* above = board.getPlacedCard(card.getPosition() + column + Coordinate{0, -1});
+        const PlacedCard* below = board.getPlacedCard(card.getPosition() + column + Coordinate{0, 1});
+        if (above == nullptr || below == nullptr) continue;
+        if (kingdomOf(*above->getCard()) != pair || kingdomOf(*below->getCard()) != pair) continue;
+        elbows.push_back({card.getPosition(), above->getPosition(), below->getPosition()});
     }
 
     int best = 0;
     packElbows(elbows, 0, {}, 0, best);
-    return best * points;
+    return best * objective.getPoints();
 }
 
 }   // namespace
 
+Symbol kingdomOf(const Card& card) {
+    const std::optional<Kingdom> kingdom = card.getKingdom();
+    return kingdom ? symbolOf(*kingdom) : Symbol::None;
+}
+
+int runLength(const Board& board, Coordinate cell, Coordinate step, Symbol kingdom) {
+    int length = 0;
+    Coordinate at = cell + step;
+    while (true) {
+        const PlacedCard* placed = board.getPlacedCard(at);
+        if (placed == nullptr) break;
+        if (kingdomOf(*placed->getCard()) != kingdom) break;
+        ++length;
+        at = at + step;
+    }
+    return length;
+}
+
+int objectiveSum(const Board& board, const std::vector<const Objective*>& objectives) {
+    int total = 0;
+    for (const Objective* objective : objectives) {
+        if (objective != nullptr) total += scoreObjective(*objective, board);
+    }
+    return total;
+}
+
+int playerObjectiveScore(const Game& game, int playerIndex) {
+    const Player& player = game.getPlayers()[static_cast<std::size_t>(playerIndex)];
+    std::vector<const Objective*> objectives = game.getCommonObjectives();
+    if (player.getSecretObjective() != nullptr) {
+        objectives.push_back(player.getSecretObjective());
+    }
+    return objectiveSum(player.getBoard(), objectives);
+}
+
 int scoreObjective(const Objective& objective, const Board& board) {
+    const ObjectiveShape shape = shapeOf(objective);
     const int points = objective.getPoints();
-    switch (objective.getKind()) {
+    switch (shape.kind) {
         case ObjectiveKind::Diagonal:
-            return diagonalScore(board, objective.getFirst(), points);
+            return diagonalScore(objective, board);
         case ObjectiveKind::Elbow:
-            return elbowScore(board, objective.getFirst(), objective.getSecond(), points);
+            return elbowScore(objective, board);
         case ObjectiveKind::KingdomTriples:
-            return visibleCount(board, objective.getFirst()) / 3 * points;
+            return visibleCount(board, shape.first) / 3 * points;
         case ObjectiveKind::ObjectSet:
             return std::min({visibleCount(board, Symbol::Feather),
                              visibleCount(board, Symbol::Potion),
                              visibleCount(board, Symbol::Scroll)})
                  * points;
         case ObjectiveKind::ObjectPairs:
-            return visibleCount(board, objective.getFirst()) / 2 * points;
+            return visibleCount(board, shape.first) / 2 * points;
     }
     return 0;
 }
@@ -754,16 +793,17 @@ void Game::tyborTurn() {
 bool Game::matchesObjective(const Card& card) const {
     const std::optional<Kingdom> kingdom = card.getKingdom();
     for (const Objective* objective : commonObjectives) {
-        const ObjectiveKind kind = objective->getKind();
+        const ObjectiveShape shape = shapeOf(*objective);
+        const ObjectiveKind kind = shape.kind;
         if (kind == ObjectiveKind::ObjectSet || kind == ObjectiveKind::ObjectPairs) {
             for (int corner = 0; corner < 4; ++corner) {
                 const Symbol symbol =
                     card.getCorner(Side::Front, static_cast<CornerPosition>(corner));
-                const bool named = kind == ObjectiveKind::ObjectSet ? isObject(symbol)
-                                                                    : symbol == objective->getFirst();
+                const bool named =
+                    kind == ObjectiveKind::ObjectSet ? isObject(symbol) : symbol == shape.first;
                 if (named) return true;
             }
-        } else if (kingdom && symbolOf(*kingdom) == objective->getFirst()) {
+        } else if (kingdom && symbolOf(*kingdom) == shape.first) {
             return true;
         }
     }
@@ -785,15 +825,8 @@ void Game::finish() {
     if (finished) return;
     finished = true;
 
-    for (Player& player : players) {
-        int gained = 0;
-        for (const Objective* objective : commonObjectives) {
-            if (objective != nullptr) gained += scoreObjective(*objective, player.getBoard());
-        }
-        if (player.getSecretObjective() != nullptr) {
-            gained += scoreObjective(*player.getSecretObjective(), player.getBoard());
-        }
-        player.addScore(gained);
+    for (int index = 0; index < static_cast<int>(players.size()); ++index) {
+        players[static_cast<std::size_t>(index)].addScore(playerObjectiveScore(*this, index));
     }
 }
 

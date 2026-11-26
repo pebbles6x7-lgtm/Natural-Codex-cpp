@@ -63,6 +63,19 @@ OBJECTIVE_KIND = {
 }
 
 
+def direction_of(value):
+    names = {
+        "null": "None",
+        "bottomRightCorner": "BottomRightCorner",
+        "bottomLeftCorner": "BottomLeftCorner",
+        "topRightCorner": "TopRightCorner",
+        "topLeftCorner": "TopLeftCorner",
+        "bottomLeftToTopRight": "BottomLeftToTopRight",
+        "topLeftToBottomRight": "TopLeftToBottomRight",
+    }
+    return names[value]
+
+
 def objective_kind(condition):
     for prefix, kind in OBJECTIVE_KIND.items():
         if condition.startswith(prefix):
@@ -133,10 +146,7 @@ w("    static const std::vector<Objective> table = {")
 
 for c in d["ObjectiveCards"]["list"]:
     name = c["Name"].replace('"', '\\"')
-    first = c["PrimaryKingdom"] if c["PrimaryKingdom"] != "null" else c["Resource"]
-    w(f'        Objective({c["Id"]}, "{name}", {c["Points"]}, '
-      f'{objective_kind(c["Condition"])}, {osym(first)}, '
-      f'{osym(c["SecondaryKingdom"])}),')
+    w(f'        Objective({c["Id"]}, "{name}", {c["Points"]}),')
 
 w("    };")
 w("    return table;")

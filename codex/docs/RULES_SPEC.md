@@ -275,31 +275,48 @@ All counts are over the player's **visible inventory** unless stated otherwise.
 
 *"Get 2 points for each identical pattern in your play area"*, direction and colour matter.
 
-- 3 cards of the **same kingdom** placed on **three consecutive cells of one diagonal line**.
-- Direction `bottomLeftToTopRight` (/) or `topLeftToBottomRight` (\).
+- 3 cards of the **same kingdom** on **three consecutive cells of one diagonal line**, and only
+  along the direction printed on the objective card:
+  - `bottomLeftToTopRight`: each next card is one step `(+1, -1)`;
+  - `topLeftToBottomRight`: each next card is one step `(+1, +1)`.
+
+  The opposite diagonal does **not** score for this card. Three cards of the right kingdom on the
+  wrong diagonal are worth nothing.
 - A card belongs to at most one pattern of this objective.
 
-**Algorithm.** For each diagonal line (both directions), scan the maximal runs of consecutive cells
-containing cards of the objective's kingdom; a run of length `n` contributes `n div 3` patterns.
-Rationale: `⌊n/3⌋` is the maximum number of disjoint triples on a line, and disjointness is exactly
-the "counted once per objective" rule.
+**Algorithm.** Walk only the objective's own direction. For every card of the kingdom that has no
+predecessor one step back, measure the run forward; a run of length `n` contributes `n div 3`
+patterns, because that is the largest number of disjoint triples on the line. Diagonal direction is
+therefore part of the card, not a free choice: cards 87 and 89 count `/`, cards 88 and 90 count `\`.
 
 ### 8.2 L-shaped pattern — 4 cards, 3 points each
 
 *"Get 3 points for each identical pattern in your play area"*.
 
-- A 2×2 block of cells containing exactly 3 cards: **2 of the primary kingdom** and **1 of the
-  secondary kingdom**, the single card sitting at the corner named by `Direction`
-  (`topLeftCorner`, `topRightCorner`, `bottomLeftCorner`, `bottomRightCorner`).
-- The two primary cards occupy the two cells orthogonally adjacent to the corner cell, inside the
-  block.
-- Need not be corner-adjacent to each other in the placement sense: the pattern is purely positional
-  inside the 2×2 block.
+- Three cards: **2 of the primary kingdom** and **1 of the secondary kingdom**.
+- The two primary cards sit one above the other in the same column, two rows apart
+  (`(x, y)` and `(x, y + 2)`, so they are not neighbours and cannot anchor each other).
+- The single secondary card is the elbow: it touches both primary cards diagonally, at
+  `(x, y + 1)`, and it sits on the side named by `Direction`:
+
+  | `Direction`          | single card at            | picture (P = primary, S = single) |
+  |----------------------|---------------------------|-----------------------------------|
+  | `bottomRightCorner`  | `(+1, +1)` of the pair    | `P` above `P`, `S` to their right |
+  | `bottomLeftCorner`   | `(-1, +1)` of the pair    | `P` above `P`, `S` to their left  |
+  | `topRightCorner`     | `(+1, -1)` of the pair    | `P` above `P`, `S` to their right |
+  | `topLeftCorner`      | `(-1, -1)` of the pair    | `P` above `P`, `S` to their left  |
+
+  The two `bottom*` names put the single card at the lower corner of the pair, the two `top*` names
+  at the upper corner; `*Right` puts it to the right of the pair, `*Left` to the left. A mirrored
+  elbow therefore does **not** score for the card, which is why four L-shaped objectives exist.
+- The column is `2` apart, not `1`: cards one row apart cannot exist, because `x + y` stays even.
 - A card belongs to at most one pattern of this objective.
 
-**Algorithm.** Enumerate all 2×2 blocks, generate the candidate patterns, then compute a **maximum
-set of pairwise disjoint patterns** (exact, by branch and bound on the ≤ ~40 cards of a play area;
-greedy is acceptable but can be one pattern short). Score `3 × |max disjoint set|`.
+**Algorithm.** For every card of the secondary kingdom, look at `(-1, ±1)` or `(+1, ±1)` according to
+`Direction`; if both cells hold primary cards, the triple is a pattern. Then take the largest set of
+pairwise disjoint triples, because a card belongs to at most one pattern.
+
+
 
 ### 8.3 Kingdom collector — 4 cards, 2 points each
 

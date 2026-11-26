@@ -112,15 +112,11 @@ SymbolCounts symbolsOf(const Card& card, Side side);
 // pattern needs.
 class Objective {
 public:
-    Objective(int id, std::string name, int points, ObjectiveKind kind, Symbol first,
-              Symbol second);
+    Objective(int id, std::string name, int points);
 
     int getId() const;
     const std::string& getName() const;
     int getPoints() const;
-    ObjectiveKind getKind() const;
-    Symbol getFirst() const;
-    Symbol getSecond() const;
 
     void print(std::ostream& out) const;
 
@@ -128,10 +124,18 @@ private:
     int id;
     std::string name;
     int points;
+};
+
+// What an objective asks for. The card stores only its identity and its worth, so a
+// card and its rule cannot drift apart: the rule is bound to the id in one place.
+struct ObjectiveShape {
     ObjectiveKind kind;
     Symbol first;
     Symbol second;
+    Direction direction;
 };
+
+ObjectiveShape shapeOf(const Objective& objective);
 
 // deck
 
@@ -338,6 +342,23 @@ private:
 
 // Points this objective is worth on this board.
 int scoreObjective(const Objective& objective, const Board& board);
+
+// The kingdom a card belongs to, or None for a starter card.
+Symbol kingdomOf(const Card& card);
+
+// How many cards of one kingdom continue from a cell in a step, not counting it.
+int runLength(const Board& board, Coordinate cell, Coordinate step, Symbol kingdom);
+
+// The sum of a list of objectives on one board.
+int objectiveSum(const Board& board, const std::vector<const Objective*>& objectives);
+
+// Where a pattern points: the step of a line, and where the two cards of an elbow
+// sit relative to its single card. Both are zero when the direction does not apply.
+Coordinate lineStep(Direction direction);
+Coordinate elbowArms(Direction direction);
+
+// The sum of the three objectives one player holds.
+int playerObjectiveScore(const Game& game, int playerIndex);
 
 std::ostream& operator<<(std::ostream& out, const Card& card);
 std::ostream& operator<<(std::ostream& out, const Objective& objective);

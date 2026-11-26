@@ -181,9 +181,8 @@ void drawCard(Canvas& canvas, int column, int row, const Card& card, Side side) 
         const int first = corner.outer < corner.inner ? corner.outer : corner.inner;
         if (symbol == Symbol::Hidden) {
             canvas.put(column + first, row + corner.row, "\u2588\u2588", kingdom);
-        } else if (symbol == Symbol::None) {
-            canvas.put(column + first, row + corner.row, "  ", Color::Default);
-        } else {
+        } else if (symbol != Symbol::None) {
+            // An empty corner is already blank from the clear above.
             canvas.put(column + corner.outer, row + corner.row, symbolIcon(symbol),
                        symbolColor(symbol));
         }
@@ -352,6 +351,26 @@ const char* scoringText(GoldScoring scoring) {
     return "";
 }
 
+// The lines that describe a card: what it is, what it costs, how it scores.
+std::vector<std::string> factLines(const Card& card) {
+    std::vector<std::string> lines;
+    std::string title = kindName(card.getKind());
+    const std::optional<Kingdom> kingdom = card.getKingdom();
+    if (kingdom) title += std::string(" ") + std::string(toString(*kingdom));
+    title += " " + std::to_string(card.getPoints()) + "pt";
+    lines.push_back(title);
+
+    if (card.getKind() == CardKind::Gold) {
+        const GoldCard& gold = static_cast<const GoldCard&>(card);
+        std::ostringstream cost;
+        cost << "cost " << gold.getCost();
+        lines.push_back(cost.str());
+        lines.push_back(std::to_string(gold.getPoints()) + " "
+                        + scoringText(gold.getScoring()));
+    }
+    return lines;
+}
+
 void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
                    const Session& session) {
     const Player& player =
@@ -361,21 +380,11 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
     drawBox(canvas, column, area.getRow(), kFactBoxWidth, kFactBoxHeight, Color::Gray);
     const Card* focused = session.getFocusedCard(game);
     if (focused != nullptr) {
-        std::string title = kindName(focused->getKind());
-        const std::optional<Kingdom> kingdom = focused->getKingdom();
-        if (kingdom) title += std::string(" ") + std::string(toString(*kingdom));
-        title += " " + std::to_string(focused->getPoints()) + "pt";
-        canvas.put(column + 1, area.getRow() + 1, title, Color::White);
-
-        if (focused->getKind() == CardKind::Gold) {
-            const GoldCard& gold = static_cast<const GoldCard&>(*focused);
-            std::ostringstream cost;
-            cost << "cost " << gold.getCost();
-            canvas.put(column + 1, area.getRow() + 2, cost.str(), Color::Gray);
-            canvas.put(column + 1, area.getRow() + 3,
-                       std::to_string(gold.getPoints()) + " "
-                           + scoringText(gold.getScoring()),
-                       Color::Gray);
+        int line = area.getRow() + 1;
+        for (const std::string& text : factLines(*focused)) {
+            canvas.put(column + 1, line, text, line == area.getRow() + 1 ? Color::White
+                                                                        : Color::Gray);
+            ++line;
         }
     } else {
         const Objective* objective = session.getFocusedObjective(game);
@@ -420,10 +429,9 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
     for (const Objective* objective : objectives) {
         if (objective == nullptr) continue;
         // An objective that names no item counts all of them, and items are yellow.
-        const Symbol first = objective->getFirst() == Symbol::None ? Symbol::Feather
-                                                                   : objective->getFirst();
-        const Symbol second =
-            objective->getSecond() == Symbol::None ? first : objective->getSecond();
+        const ObjectiveShape shape = shapeOf(*objective);
+        const Symbol first = shape.first == Symbol::None ? Symbol::Feather : shape.first;
+        const Symbol second = shape.second == Symbol::None ? first : shape.second;
         canvas.put(column, row, "\u2588", symbolColor(first));
         canvas.put(column + 1, row, "\u2588", symbolColor(second));
         canvas.put(column + 3, row, objective->getName(),
@@ -432,16 +440,23 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
     }
 }
 
+// Both overlays open the same way: a key hint on the first row, a title below the
+// board. Returns the row the body starts on.
+int drawOverlayTitle(Canvas& canvas, const Layout& layout, const std::string& hint,
+                     const std::string& title) {
+    canvas.put(0, 0, hint, Color::Gray);
+    const int row = layout.getBoard().getRow() + 6;
+    canvas.put(0, row, title, Color::White);
+    return row + 2;
+}
+
 // The two secret objectives on offer; the player keeps one of them.
 void drawChoice(Canvas& canvas, const Layout& layout, const Game& game) {
     const Player& chooser =
         game.getPlayers()[static_cast<std::size_t>(game.getSecretChooser())];
 
-    canvas.put(0, 0, "1 / 2: keep one secret objective   Q: quit", Color::Gray);
-
-    int row = layout.getBoard().getRow() + 6;
-    canvas.put(0, row, chooser.getName() + ", choose one:", Color::White);
-    row += 2;
+    int row = drawOverlayTitle(canvas, layout, "1 / 2: keep one secret objective   Q: quit",
+                               chooser.getName() + ", choose one:");
 
     const std::vector<const Objective*>& options = chooser.getSecretOptions();
     for (int i = 0; i < static_cast<int>(options.size()); ++i) {
@@ -455,11 +470,7 @@ void drawChoice(Canvas& canvas, const Layout& layout, const Game& game) {
 
 // Final scores, the opponent included.
 void drawResult(Canvas& canvas, const Layout& layout, const Game& game) {
-    canvas.put(0, 0, "Q: quit", Color::Gray);
-
-    int row = layout.getBoard().getRow() + 6;
-    canvas.put(0, row, "game over", Color::White);
-    row += 2;
+    int row = drawOverlayTitle(canvas, layout, "Q: quit", "game over");
 
     for (const Player& player : game.getPlayers()) {
         canvas.put(0, row, player.getName(), Color::White);

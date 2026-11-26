@@ -41,6 +41,17 @@ private:
     // What the observe cursor points at; both halves null when there is nothing.
     std::pair<const Card*, const Objective*> focusAt(const Game& game) const;
 
+    // One function per phase: a key means something different in each of them.
+    std::string observeKey(char key, Game& game);
+    std::string placeKey(char key, Game& game, Recorder& recorder);
+    std::string drawKey(char key, Game& game, Recorder& recorder);
+
+    // Start placing the card at a hand index, or say why it cannot be placed.
+    std::string startPlacement(Game& game, int handIndex);
+
+    // Keep the cursor on a legal cell after the side changed under it.
+    void reanchor(const std::vector<Coordinate>& candidates);
+
     Phase phase;
     int playerIndex;
     int handIndex;
