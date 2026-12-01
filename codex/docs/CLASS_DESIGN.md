@@ -1,312 +1,625 @@
-# Codex Naturalis 类清单
+# Codex Naturalis —— 类设计
 
-对应 `skeleton/include/` 下的五个头文件。行数以当前文件为准。
+本文只讲**代码现在的样子**，不含渲染层（`view.hpp` / `view.cpp`）。
+每一项都能在头文件里找到对应声明；改代码时请同步改这里。
 
-## 目录
+---
 
-```
-Projet/
-  assets/
-    data.json          原始卡牌数据（只用于重新生成，程序不读）
-    cards/*.png        117 张卡面，留给图形界面用
-  docs/                这份文档和规则规格
-  skeleton/include/
-    types.hpp          值类型和异常
-    model.hpp          逻辑层
-    control.hpp        输入层
-    view.hpp           渲染层
-    data.hpp           编译进来的卡表，生成产物
-  tools/
-    gen_data.py        从 assets/data.json 生成 data.hpp
-```
+## 0. 一分钟版本
 
-依赖是单向的：
+- 四层单向依赖：`types ← model ← control ← view`；`data` 是编译期数据，`library` 是组合根，`record` 提供重放。
+- **规则只有一处实现**：`model` 里的 `Board`、`Game` 和几个自由函数；`control` 只做按键翻译，`view` 只画。
+- 卡对象全进程唯一，一律用 `const Card*`；覆盖位存在 `PlacedCard` 上，绝不在 `Card` 上。
+- 错误分两类：数据错误 `throw Exception`，玩家操作错误返回 `std::string`（空串 = 成功）。
+- 随机只有一个来源：`Deck` 构造时的种子，自己实现 Fisher–Yates，跨平台可复现。
+
+---
+
+## 1. 分层与文件
 
 ```
-types  ←  model  ←  control  ←  view
-           ↑
-         data（只被 main 使用）
+                    ┌──────────────┐
+                    │   main.cpp   │  模式分派 + 组装
+                    └──────┬───────┘
+          ┌───────────────┼────────────────┐
+          ↓               ↓                ↓
+     ┌─────────┐    ┌──────────┐    ┌───────────┐
+     │ control │    │  record  │    │  library  │
+     │ Session │    │ Recorder │    │ 单例      │
+     └────┬────┘    └────┬─────┘    └─────┬─────┘
+          └──────────────┼────────────────┘
+                         ↓
+                    ┌─────────┐
+                    │  model  │  规则
+                    └────┬────┘
+                         ↓
+                    ┌─────────┐
+                    │  types  │  值类型与枚举
+                    └─────────┘
 ```
 
-`types.hpp` 不 include 任何项目内的东西，`model.hpp` 只 include `types.hpp`。
-
-## 类清单
-
-| 类 | 文件 | 私有状态 | 公开方法 | 职责 |
-|---|---|---|---|---|
-| `Exception` | types | 1 | 2 | 承载错误消息 |
-| `Coordinate` | types | 2 | 5 | 大格坐标 |
-| `SymbolCounts` | types | 1 | 5 | 四界三物品的计数，一个扁平数组 |
-| `Card` | model | 3 | 6 | 两面的四个角加分值，其余交给子类 |
-| `ResourceCard` | model | 1 | 4 | 资源卡，持有界 |
-| `StarterCard` | model | 1 | 4 | 起始卡，持有正面永久资源 |
-| `GoldCard` | model | 3 | 9 | 金卡，持有界、成本、计分类型 |
-| `Objective` | model | 6 | 7 | 目标卡的身份、分值、计分规则 |
-| `Deck` | model | 1 | 3 | 一个牌堆的剩余顺序 |
-| `PlacedCard` | model | 4 | 6 | 一次放置的实例 |
-| `Board` | model | 3 | 11 | 一个玩家的盘，外加候选集缓存 |
-| `Player` | model | 6 | 15 | 一个玩家 |
-| `SoloOpponent` | model | 2 | 7 | Tybor：资源堆和分数，没有棋盘 |
-| `Game` | model | 11 | 19 | 一局 |
-| `CardLibrary` | library | 0 | 4 | 单例，卡表的唯一入口 |
-| `Session` | control | 5 | 7 | 输入阶段和光标 |
-| `Canvas` | view | 4 | 8 | 字符缓冲 |
-| `Terminal` | view | 1 | 5 | 终端输入输出 |
-
-## 职责分层
-
-把「谁拥有什么、回答什么问题」摊开，是这四个：
-
-| 层 | 拥有什么 | 回答什么问题 | 不知道什么 |
-|---|---|---|---|
-| `Deck` | 剩余顺序 | 下一张是谁 | 牌长什么样、谁在用它 |
-| `Board` | 位置到牌的映射 | 这里能不能放、放上去压住谁 | 谁的盘、轮到谁 |
-| `Player` | 盘、手牌、秘密目标、分数 | 这个人的私有状态是什么 | 自己排第几、现在轮到谁 |
-| `Game` | 玩家组、两个牌堆、中央、四张目标 | 现在轮到谁、这一步合不合法 | 怎么显示、谁来按键 |
-
-围绕这张表有四条要点。
-
-一，`Deck` 存的是指针的顺序，不是卡牌本体。卡牌定义在 `data.hpp` 的静态表里，全程序一份，地址不变。牌从牌堆到手牌再到棋盘，一直是同一批对象，搬家的是指针。所以重放不需要复制卡牌，`Game` 整体拷贝也不会重造 86 个对象。
-
-二，`Board` 的邻接关系是坐标的函数，不是数据。`p` 和 `p + o(d)` 相邻，四条边全部由 `o(1..4)` 决定，与场上有什么牌无关。所以图是隐式的，每张牌最多四个邻居，靠坐标算，不靠存。用显式邻接表会多出「边与节点同步」这条不变式，还要在序列化时存一份可以重算的边。同理不适用堆：棋盘上的牌没有优先级，堆查不了「(3,-1) 上有没有牌」。
-
-三，`Player` 必须持有手牌。手牌每人一份、每回合变动、顺序有意义，挂在玩家身上最自然。挂到 `Game` 上会变成 `vector<vector<const Card*>>`，玩家下标和手牌下标要手工对齐。
-
-四，回合控制不属于 `Player`。`Game` 用 `turnIndex` 判断该接受谁的操作。`Player` 不知道自己排第几，也不知道现在轮到谁，否则每个玩家对象都持有一份「我是不是当前」的状态，回合切换要更新所有人，又是一份会不同步的数据。
-
-## 逐个说明
-
-### Exception
-
-状态：一条字符串。
-
-`Exception(std::string)`、`getInfo()`。
-
-只在数据非法时抛：编号重复、字段越界、参数越界。玩家动作不合法不走这里。
-
-### Coordinate
-
-状态：`x`、`y` 两个 int。
-
-支持 `operator+`、`operator==`、`operator<`（给 `std::map` 用）。
-
-相邻的定义在自由函数里：`offsetOf` 给出四个方向的偏移，都是 `(±1, ±1)`。
-
-### SymbolCounts
-
-状态：`std::array<int,4> kingdoms`、`std::array<int,3> objects`。
-
-`of(Kingdom)`、`of(Object)`、`add(Symbol, n)`、`contains(required)`、`operator+`。
-
-`contains` 是金卡门槛的唯一实现。`add` 的 `n` 可以为负，用于扣减被覆盖的角。
-
-### Card 及其三个子类
-
-`Card` 是抽象基类，只有三个状态：编号、两面的四个角、分值。
-
-四个角存成 `std::array<std::array<Symbol, 4>, 2>`，外面一维是面，里面一维是角。
-界、永久资源都下放到用得上的子类：资源卡和金卡各存一个界，起始卡存一份正面永久资源。
-
-三个纯虚函数：`getKind()`、`getKingdom()`、`getPermanent(Side)`。
-
-两个虚函数：
-
-| 虚函数 | 基类默认 | `GoldCard` 重写 |
+| 文件 | 行数 | 职责 |
 |---|---|---|
-| `canPay(const SymbolCounts&)` | 恒真 | 检查成本是否被现有资源覆盖 |
-| `placeScore(int, const SymbolCounts&)` | 恒 0 | 按 `getScoring()` 分三种：固定分、每覆盖角、每物品 |
+| `skeleton/include/types.hpp` / `src/types.cpp` | 215 / 102 | 值类型与枚举，不 include 项目内任何头 |
+| `skeleton/include/model.hpp` / `src/model.cpp` | 371 / 885 | 规则：卡、棋盘、玩家、回合 |
+| `skeleton/include/control.hpp` / `src/control.cpp` | 65 / 246 | 按键 → 状态转移 |
+| `skeleton/include/record.hpp` / `src/record.cpp` | 39 / 110 | 动作日志与重放 |
+| `skeleton/include/library.hpp` / `src/library.cpp` | 27 / 16 | 单例：卡表与目标表 |
+| `skeleton/include/data.hpp` | 130 | 由 `tools/gen_data.py` 生成的静态表 |
+| `skeleton/src/main.cpp` | 168 | 模式分派 |
 
-`ResourceCard` 和 `StarterCard` 不重写，只转发构造参数。
+规则层的依赖方向不可逆：`model` 不认识终端，`types` 不认识任何项目头文件。
 
-三个子类都调用基类构造函数并固定 `kind`，所以构造参数比基类少一个。
+---
 
-拷贝构造和赋值在基类里 `= delete`。有虚函数就按指针用，切片比禁用拷贝更危险。
+## 2. types —— 只放值，不放行为
 
-两个自由函数留在外面：
+### 2.1 枚举：取值参与计算
 
-| 函数 | 作用 |
-|---|---|
-| `symbolsOf(const Card&, Side)` | 该面四个角加永久资源 |
-
-合并之后，`Game::create` 的参数是 `const std::vector<std::unique_ptr<Card>>&`。有虚函数就不能按值存进 vector，否则切片。
-
-### Objective
-
-状态：编号、名字、分值。
-
-图案、方向、颜色都不在类里。`scoreObjective` 按编号查表，八个连缀类走词和颜色，八个计数类走累加。
-
-### Deck
-
-状态：一个 `std::vector<const Card*>`。
-
-构造时用种子洗牌，之后只减不增。`draw()` 返回 `std::optional<const Card*>`，空堆给 `nullopt`。
-
-洗牌自己实现 Fisher–Yates 配线性同余，不用 `std::shuffle`，为了跨标准库可复现。
-
-### PlacedCard
-
-状态：位置、牌指针、朝上的面、四个覆盖位。
-
-落子顺序不存字段，等于它在 `Board::cards` 里的下标。没有删除操作，下标恒定。
-
-`isCovered(CornerPosition)` 读位，`markCovered(CornerPosition)` 只给 `Board` 用。
-
-覆盖位属于这个实例，不属于 `Card`。`Card` 在整个程序里只有一份，被牌堆、手牌、棋盘同时引用，不能携带任何某个棋盘上的事实。
-
-### Board
-
-状态：`std::vector<PlacedCard>`、`SymbolCounts visible`、`std::set<Coordinate> frontier`。
-
-`visible` 是缓存，唯一一处刻意的冗余，用调试期的全量重算校验。
-
-| 方法 | 说明 |
-|---|---|
-| `getPlacedCard(c)` | 线性扫描，无牌返回空指针 |
-| `isOccupied(c)` | `at(c) != nullptr` |
-| `isCovered(c, p)` | 读那张牌的覆盖位 |
-| `getCoveredCount(c)` | 落在这里能压住几个角，隐藏角不算 |
-| `canPlace(card, side, c)` | 空格、至少一个锚点、金卡门槛 |
-| `getLegalPlacements(card, side)` | 遍历 `frontier`，再按金卡门槛过滤 |
-| `getFrontier()` | 候选集，只读 |
-| `getVisibleSymbols()` | 返回缓存，O(1) |
-| `getCards()` | 按落子顺序 |
-| `place(card, side, c)` | 唯一写入口 |
-
-不变式：
-
-`cards_[0]` 是起始卡，位置 `(0,0)`，序号 0。
-
-所有位置的 `x + y` 同奇偶。每一步的 `Δ(x+y)` 只能取 `−2, 0, +2`。
-
-覆盖只增不减，因为只允许加牌，没有移除。
-
-`place` 的增量逻辑：对每个存在的邻居，置它的朝向角覆盖位并从 `visible` 扣掉该角符号；再把新牌的四个角和永久资源加上。常数时间，不扫描。
-
-调试期可以全量重算 `visible` 与缓存比对。
-
-`frontier` 是另一个缓存：空格且至少有一个可见角锚定的位置。落子时从集合里删掉被占的
-格子，再把新牌四个方向上「空格且角非隐藏」的邻居插进去。
-
-它不需要全局重建，因为空位的锚点不可能被覆盖影响：一个空位 `q` 的锚点来自邻居朝向
-`q` 的角，而要覆盖那个角，唯一的覆盖位置就是 `q` 自己，`q` 是空的所以那个角必然可见。
-
-于是 `getLegalPlacements` 的复杂度从「牌数平方」降到候选集大小，四十张牌时大约二十。
-
-### Player
-
-状态：名字、盘、手牌、秘密目标指针、分数。
-
-手牌接口是四个方法：`handSize`、`handCard`、`addToHand`、`takeFromHand`，不暴露内部容器。
-
-秘密目标是聚合，指向数据表里的对象，玩家不拥有它。每人先拿两张候选，
-开局由本人挑一张留下；没挑之前 `getSecretChooser()` 指着他，输入层只认 1 和 2。
-
-### Game
-
-状态：玩家数组、资源堆、金卡堆、中央四张、公共目标、当前回合、回合阶段、两个标志。
-
-| 方法 | 说明 |
-|---|---|
-| `create(cards, objectives, names, seed)` | 唯一构造入口，数据由调用方传入 |
-| `createSolo(cards, objectives, name, seed)` | 单人：建局后再抽四张资源牌给 Tybor |
-| `getSecretChooser()` / `chooseSecretObjective(i)` | 还没挑秘密目标的人，和挑的动作 |
-| `getMode()` / `getSoloOpponent()` | 多人还是单人，单人才有对手 |
-| `hasDrawSource()` | 还有没有牌可抽，用来判终局 |
-| `getCurrentPlayerIndex()` | 当前是谁 |
-| `getCentre()` / `getCentreCard(source)` | 中央四张，索引用 `centreCard` 封住 |
-| `getResourceDeck()` / `getGoldDeck()` | 只读引用 |
-| `getTurnState()` | `Place` 或 `Draw` |
-| `getLegalPlacements(pi, hi, side)` | 转发到对应玩家的盘 |
-| `playCard(...)` | 校验后落子并结算，返回错误文本 |
-| `drawCard(...)` | 校验后取牌并补位，返回错误文本 |
-
-`create` 的顺序固定：洗两个堆、抽中央、发手牌、抽公共目标、发秘密目标。顺序反过来牌会重复。
-
-`playCard` 的顺序固定：用放置前的资源判门槛、落子、用落子后的资源算即时得分。
-
-`Game` 可拷贝。环境克隆和重放都依赖这条。
-
-### SoloOpponent
-
-只有两个字段：四堆资源的计数和分数。没有棋盘、没有手牌，资源只增不减。
-
-| 方法 | 说明 |
-|---|---|
-| `canPay(card)` | 转发到 `Card::canPay`，用他的资源堆判断 |
-| `takeResource(symbol)` | 收下一张面朝下的牌 |
-| `addScore(points)` | 金卡被丢掉时的直接得分，或难度给的起始分 |
-
-他的回合在两列中央牌上各做一次判定，第一条成立的就执行，见 `docs/RULES_SPEC.md` §9.2。
-
-### Session
-
-状态：阶段、当前玩家、选中的手牌下标、选中的面、观察焦点、落子光标、抽牌来源。
-
-三个阶段：`Observe` 方向键在「手牌、中央、盘面、目标」里移动焦点；`Place` 方向键在候选
-位置之间跳；`Draw` 方向键在四个明置槽和两个牌堆之间选。
-
-`handleKey(char, Game&)` 是唯一的动作入口，返回空字符串表示无事，否则是状态栏提示。
-
-候选位置不存字段，`getCandidates(game)` 现问 `Game`。落子光标只在候选集合里移动，
-所以走不到非法格。
-
-### Canvas
-
-状态：宽、高、字符数组、颜色数组。
-
-`put`、`fill`、`at`、`colorAt`、`toAnsi(previous)`。
-
-越界写入自动裁剪，不抛异常。
-
-### Terminal
-
-状态：上一帧的画布。
-
-`columns`、`rows`、`readKey`、`draw`、`restore`。
-
-`readKey` 返回单个 `char`，方向键映射成 `w a s d`。
-
-## 自由函数
-
-| 函数 | 所在 | 作用 |
+| 枚举 | 取值 | 为什么这样编 |
 |---|---|---|
-| `isKingdom` `isObject` `toString` | types | 符号查询 |
-| `indexOf` `offsetOf` `opposite` | types | 角与方向的换算 |
-| `symbolsOf` | model | 一张牌某一面的符号统计 |
-| `scoreObjective` | model | 一张目标卡在某个盘面上的得分 |
-| `applyActions` | record | 把整份动作日志重放到一局上 |
-| `scoreObjective` | model | 目标卡计分 |
-| `render` | view | 把一局画进画布 |
+| `Symbol` | `Hidden = -1`, `None = 0`, 四界 `1–4`, 三物件 `5–7` | "界"和"物件"共用一套编号，判断只需一次比较 |
+| `Kingdom` | `Fungi = 1` … `Insect = 4` | 与 `Symbol` 的前四值对齐 |
+| `Object` | `Feather = 5` … `Scroll = 7` | 与 `Symbol` 的后三值对齐 |
+| `Side` | `Front = 0`, `Back = 1` | 可当数组下标 |
+| `CornerPosition` | `TopLeft, TopRight, BottomLeft, BottomRight`（行优先 0–3） | `opposite(p) = 3 - p`，不额外维护表 |
+| `CardKind` | `Resource, Gold, Starter` | |
+| `GameMode` | `Multi, Solo` | |
+| `ObjectiveKind` | `Diagonal, Elbow, KingdomTriples, ObjectSet, ObjectPairs` | 计分按族分派 |
+| `Direction` | 六个 `data.json` 里的方向值 + `None` | 目标卡的方向 |
+| `GoldScoring` | 五种金卡计分方式 | |
+| `DrawSource` | `LeftResource, LeftGold, RightResource, RightGold, ResourceDeck, GoldDeck` | 前四个是明置槽 |
+| `Phase` | `Observe, Place, Draw` | 输入层按它分表 |
+| `Color` | 渲染用 | 不在本文范围 |
 
-## 已定的设计决定
+> 命名历史：`DrawSource` 前四个曾叫 `ResourceSlot1/2`、`GoldSlot1/2`，与 `Game::refillSlot` 的实际布局相反（偶数槽放资源、奇数槽放金卡）。现在按**位置**命名（左/右），不再按内容命名，避免名字和实现对不上。
 
-| 决定 | 结论 |
+### 2.2 `Exception`
+
+```cpp
+class Exception {
+public:
+    explicit Exception(std::string info);
+    const std::string& getInfo() const;
+private:
+    std::string info;
+};
+```
+
+只用于**数据错误**：牌表非法、目标 id 未知、`data.json` 生成物坏掉。
+玩家操作错误（付不起成本、格子不合法）不用异常，见 §9。
+
+### 2.3 `Coordinate` 与 `CoordinateLess`
+
+```cpp
+class Coordinate {
+public:
+    constexpr Coordinate(int x, int y);
+    constexpr int getX() const;
+    constexpr int getY() const;
+    constexpr Coordinate operator+(const Coordinate& other) const;
+    constexpr bool operator==(const Coordinate& other) const;
+    constexpr bool operator!=(const Coordinate& other) const;
+    void print(std::ostream& out) const;
+private:
+    int x, y;
+};
+```
+
+不可变值类型，全部 `constexpr`。逻辑坐标满足：邻接是 `(±1, ±1)`，且 `x + y` 恒为偶数。
+
+`CoordinateLess` 提供严格弱序，供 `std::set<Coordinate, CoordinateLess>` 使用——
+**容器一律有序，不用 `unordered_map`，不用指针当键**，这是可复现性的前提之一。
+
+`using Offset = Coordinate;` 只表示"方向偏移"这一语义。
+
+### 2.4 `SymbolCounts`
+
+七类符号的计数（四界 + 三物件），提供 `get`、`add`、`isAtLeast`。
+金卡成本、目标计数、对手资源全用它，避免每处都扫描棋盘。
+
+### 2.5 自由函数
+
+```cpp
+std::string_view toString(Symbol);
+std::string_view toString(Kingdom);
+std::string_view toString(Object);
+Symbol symbolOf(Kingdom);
+Symbol symbolOf(Object);
+bool isKingdom(Symbol);
+bool isObject(Symbol);
+constexpr Offset offsetOf(CornerPosition);   // 角位置 → 方向偏移
+constexpr CornerPosition opposite(CornerPosition);  // = 3 - p
+int indexOf(CornerPosition);
+```
+
+`kAllCorners` 是四个角位置的常量数组，遍历角的时候用它，不写 `{0,1,2,3}`。
+
+---
+
+## 3. model —— 规则
+
+### 3.1 卡：一个抽象基类，三个子类
+
+| 类 | 字段 | 说明 |
+|---|---|---|
+| `Card`（抽象） | `id`, `corners[2][4]`, `points` | 三个字段，全进程唯一 |
+| `ResourceCard` | `kingdom` | 资源卡，无成本、无额外分 |
+| `StarterCard` | `frontPermanent` | 起始卡，正面额外给永久符号 |
+| `GoldCard` | `kingdom`, `cost`, `scoring` | 金卡，要付成本，按 `GoldScoring` 计分 |
+
+`Card` 的接口：
+
+```cpp
+int getId() const;
+int getPoints() const;
+Symbol getCorner(Side s, CornerPosition p) const;
+
+virtual CardKind getKind() const = 0;
+virtual std::optional<Kingdom> getKingdom() const = 0;   // 起始卡没有界
+virtual std::vector<Symbol> getPermanent(Side s) const = 0;
+
+virtual bool canPay(const SymbolCounts& visibleBefore) const;                  // 默认 true
+virtual int placeScore(int coveredCorners, const SymbolCounts& visibleAfter) const; // 默认加点数
+
+virtual void print(std::ostream& out) const;
+```
+
+**三个纯虚**：界、种类、永久符号——每个子类的答案都不一样。
+**两个带默认实现**：支付与计分——资源卡和起始卡走默认，金卡覆盖。
+
+`Card` 的拷贝构造被 `= delete`：
+
+```cpp
+Card(const Card&) = delete;
+Card& operator=(const Card&) = delete;
+```
+
+理由：整份牌表在进程内只存在一份（`data::cards()`），棋盘、手牌、明置区都只存 `const Card*`。
+禁止拷贝就从类型上杜绝了"复制一张牌导致 id 重复"。
+
+**覆盖位不在 `Card` 上**，在 `PlacedCard` 上（见 3.4）。一张牌可以被放在两局里，覆盖状态是牌与位置的关系，不是牌自身的属性。
+
+### 3.2 `Objective`：只存身份，不存规则
+
+```cpp
+class Objective {
+public:
+    Objective(int id, std::string name, int points);
+    int getId() const;
+    const std::string& getName() const;
+    int getPoints() const;
+    void print(std::ostream& out) const;
+private:
+    int id;
+    std::string name;
+    int points;
+};
+```
+
+三个字段。图案、颜色、方向**不存在这里**，而是按 id 查表：
+
+```cpp
+struct ObjectiveShape {
+    ObjectiveKind kind;
+    Symbol first;
+    Symbol second;
+    Direction direction;
+};
+
+ObjectiveShape shapeOf(const Objective& objective);   // 16 个 case 的 switch
+```
+
+十六张目标卡（87–102）各有一个 case；未知 id 抛 `Exception("unknown objective id ...")`。
+加一种新目标：改 `shapeOf` 一处 + 数据表一处，结构体不动。
+
+### 3.3 `Deck`：牌堆（pile）
+
+```cpp
+class Deck {
+public:
+    Deck();
+    Deck(std::vector<const Card*> cards, std::uint32_t seed);
+    std::optional<const Card*> draw();
+    bool isEmpty() const;
+    int getSize() const;
+    const Card* takeKingdom(Kingdom kingdom);   // 单人模式开局用
+    void print(std::ostream& out) const;
+private:
+    std::vector<const Card*> cards;
+};
+```
+
+- 构造时用种子做一次 Fisher–Yates 洗牌，之后**只从一端取**：这是 pile 语义。
+- 洗牌不用 `std::shuffle`，自己实现线性同余 + Fisher–Yates，保证跨平台逐位一致。
+- 洗牌结束后随机源就消失了：`Deck` 只剩一个 `std::vector`，没有隐藏的 RNG 状态。
+- `takeKingdom` 是唯一能从中间取的操作，只给单人模式开局用（Tybor 的四个资源）。
+
+### 3.4 `PlacedCard` 与 `Board`
+
+```cpp
+class PlacedCard {
+public:
+    PlacedCard(Coordinate position, const Card* card, Side side);
+    Coordinate getPosition() const;
+    const Card* getCard() const;
+    Side getSide() const;
+    bool isCovered(CornerPosition p) const;
+    void markCovered(CornerPosition p);
+private:
+    Coordinate position;
+    const Card* card;
+    Side side;
+    std::array<bool, 4> covered;    // 四个角是否被邻居压住
+};
+```
+
+```cpp
+class Board {
+public:
+    Board(const Card& starter, Side side);
+    const PlacedCard* getPlacedCard(Coordinate c) const;
+    bool isOccupied(Coordinate c) const;
+    int getCoveredCount(Coordinate c) const;
+    bool canPlace(const Card& card, Side side, Coordinate c) const;
+    std::vector<Coordinate> getLegalPlacements(const Card& card, Side side) const;
+    const SymbolCounts& getVisibleSymbols() const;
+    const std::vector<PlacedCard>& getCards() const;
+    const std::set<Coordinate, CoordinateLess>& getFrontier() const;
+    int place(const Card& card, Side side, Coordinate c);
+    void print(std::ostream& out) const;
+private:
+    void addAnchoredNeighbours(const PlacedCard& placed);
+    std::vector<PlacedCard> cards;
+    SymbolCounts visible;
+    std::set<Coordinate, CoordinateLess> frontier;   // 缓存：有锚点的空格
+};
+```
+
+三个字段，各自一件事：
+
+| 字段 | 内容 | 为什么不现算 |
+|---|---|---|
+| `cards` | 已落的牌 | 这是真状态 |
+| `visible` | 未被压住的符号计数 | 每次落子增量更新；目标计分要反复读它 |
+| `frontier` | 至少有一个锚点的空格 | 唯一缓存的派生数据；否则每次找位置都要扫全盘 |
+
+`place` 做三件事并返回被盖住的角数（金卡计分要用）：落牌 → 把四个邻居朝向本牌的那一角标为已覆盖 → 更新 `visible` 与 `frontier`。
+
+**`canPlace` 的判据**：目标格为空、在 `frontier` 里，即至少有一个对角邻居、且该邻居朝向本格的角可见且未被覆盖。隐藏角不能当锚点，空角可以。
+
+### 3.5 `Player`：纯状态容器
+
+```cpp
+class Player {
+public:
+    Player(std::string name, const Card& starter, Side starterSide);
+    const std::string& getName() const;
+    Board& getBoard();
+    const Board& getBoard() const;
+    int getHandSize() const;
+    const Card* getHandCard(int index) const;
+    const std::vector<const Card*>& getHand() const;
+    void addToHand(const Card* card);
+    const Card* takeFromHand(int index);
+    void setSecretOptions(std::vector<const Objective*> options);
+    const std::vector<const Objective*>& getSecretOptions() const;
+    void chooseSecretObjective(int index);
+    const Objective* getSecretObjective() const;
+    int getScore() const;
+    void addScore(int points);
+private:
+    std::string name;
+    Board board;
+    std::vector<const Card*> hand;
+    std::vector<const Objective*> secretOptions;   // 两张候选
+    const Objective* secretObjective;              // 选定的那张
+    int score;
+};
+```
+
+`Player` **没有任何规则判断**：它只回答"我有什么"。能不能放、放下去得几分，是 `Game` 与 `Board` 的事。
+
+手牌用 `std::vector<const Card*>`：有序、可取中间某张（list 语义），与 `Deck` 的 pile 语义相反，这正是老师课上讲的两种结构在同一个项目里的对照。
+
+### 3.6 `SoloOpponent`（Tybor）
+
+```cpp
+class SoloOpponent {
+public:
+    SoloOpponent();
+    int getScore() const;
+    int getResourceCount(Kingdom kingdom) const;
+    bool canPay(const Card& card) const;
+    void takeResource(Symbol kingdom);
+    void addScore(int points);
+private:
+    SymbolCounts resources;
+    int score;
+};
+```
+
+只有资源与分数，没有棋盘、没有手牌。单人模式下 `Game` 在他回合自动行动（`tyborTurn`），玩家不需要等待输入。
+
+### 3.7 `Game`：回合状态机
+
+```cpp
+static Game create(cards, objectives, names, seed);          // 多人
+static Game createSolo(cards, objectives, name, seed);       // 单人
+GameMode getMode() const;
+const SoloOpponent* getSoloOpponent() const;                 // 多人时为空
+int getSecretChooser() const;                                // -1 表示都选完了
+void chooseSecretObjective(int optionIndex);
+const std::vector<Player>& getPlayers() const;
+int getCurrentPlayerIndex() const;
+int getTurnIndex() const;
+const std::array<const Card*, 4>& getCentre() const;
+const std::vector<const Objective*>& getCommonObjectives() const;
+const Deck& getResourceDeck() const;
+const Deck& getGoldDeck() const;
+TurnState getTurnState() const;        // Place / Draw
+bool isFinished() const;
+bool hasDrawSource() const;            // 牌堆和明置区都空了就没有可抽的
+std::vector<std::string> getWinners() const;   // 并列时返回多个名字
+std::vector<Coordinate> getLegalPlacements(int player, int hand, Side side) const;
+void playCard(int player, int hand, Side side, Coordinate position);   // 抛 Exception
+void drawCard(int player, DrawSource source);                          // 抛 Exception
+```
+
+字段 11 个：
+
+```cpp
+GameMode mode;
+std::optional<SoloOpponent> solo;
+std::vector<Player> players;
+Deck resourceDeck;
+Deck goldDeck;
+std::array<const Card*, 4> centre;
+std::vector<const Objective*> commonObjectives;
+int turnIndex;
+int lastTurnIndex;      // -1 表示终局尚未触发
+TurnState turnState;
+bool finished;
+```
+
+一次回合 = 落一张（`Place`）+ 抽一张（`Draw`），抽完换人。
+
+**结束条件两个**：有人到 20 分；或者两副牌堆都空。
+触发时记 `lastTurnIndex = (turnIndex / N) * N + 2N - 1`，让每人再走完一轮；`turnIndex > lastTurnIndex` 即 `isFinished()`。
+`finish()` 只结算一次：两张公共目标 + 一张秘密目标。
+
+私有 helper：
+
+```cpp
+Game();                       // 只有 create 能构造
+void refillCentre();          // 开局面朝上的 4 张
+void refillSlot(int slot);    // 补某一个明置槽（偶数槽资源、奇数槽金卡）
+void advanceTurn();
+void checkEndTrigger();
+void finish();
+void tyborTurn();
+bool matchesObjective(const Card& card) const;
+```
+
+**`create` 的顺序不能乱**：洗两副牌 → 发起始卡 → 发手牌（2 资源 + 1 金）→ 铺明置区（2 + 2）→ 抽 2 张公共目标 → 每人发 2 张秘密目标候选。顺序颠倒会导致同一张牌出现两次。
+
+### 3.8 计分与方向的自由函数
+
+```cpp
+int scoreObjective(const Objective& objective, const Board& board);
+int objectiveSum(const Board& board, const std::vector<const Objective*>& objectives);
+int playerObjectiveScore(const Game& game, int playerIndex);
+Symbol kingdomOf(const Card& card);
+int runLength(const Board& board, Coordinate cell, Coordinate step, Symbol kingdom);
+Coordinate lineStep(Direction direction);     // 斜线方向 → 步长
+Coordinate elbowArms(Direction direction);    // L 形 → 两臂偏移
+```
+
+这七个函数是**唯一**的规则实现：AI 与提示层也调用它们，不另写一份。
+
+`scoreObjective` 按 `shapeOf(obj).kind` 分派到五族计分，全部读 `Board::getVisibleSymbols()`
+——被压住的符号永远不计分，这是曾经的一个 bug（旧代码遍历所有牌，把盖住的也算进去了）。
+
+---
+
+## 4. control —— 输入层
+
+```cpp
+class Session {
+public:
+    Session();
+    Phase getPhase() const;
+    int getPlayerIndex() const;
+    int getHandIndex() const;
+    Side getSide() const;
+    Coordinate getCursor() const;
+    DrawSource getDrawSource() const;
+    bool getHint() const;
+    const Card* getFocusedCard(const Game& game) const;
+    const Objective* getFocusedObjective(const Game& game) const;
+    std::vector<Coordinate> getCandidates(const Game& game) const;
+    void beginTurn(int playerIndex);
+    std::string handleKey(char key, Game& game, Recorder& recorder);
+private:
+    void moveFocus(const Game& game, int delta);
+    std::pair<const Card*, const Objective*> focusAt(const Game& game) const;
+    std::string observeKey(char key, Game& game);
+    std::string placeKey(char key, Game& game, Recorder& recorder);
+    std::string drawKey(char key, Game& game, Recorder& recorder);
+    std::string startPlacement(Game& game, int handIndex);
+    void reanchor(const std::vector<Coordinate>& candidates);
+    Phase phase;
+    int playerIndex;
+    int handIndex;
+    Side side;
+    int focus;
+    Coordinate cursor;
+    int sourceIndex;
+    bool hint;
+};
+```
+
+**八个字段，不存候选格**：`getCandidates(game)` 每次向 `Game` 现问。
+候选集是派生数据，存一份就多一处可能过期的状态。
+
+`handleKey` 是三层结构（**按状态分表**）：
+
+```
+全局键      'h' 提示开关
+秘密目标闸  game.getSecretChooser() >= 0 时只有 '1' / '2' 有效
+switch (phase)
+  Observe : 方向键移动焦点 · 'r' 翻面 · '1'–'3' 开始放牌
+  Place   : 方向键在候选里跳 · 'r' 翻面并重置光标 · 空格确认 · 'w' 返回
+  Draw    : 方向键轮换六个来源 · 空格抽牌
+```
+
+三个不变量：
+
+1. **光标永远在合法格上**——只在 `getCandidates` 的返回值里移动，翻面后由 `reanchor` 兜住。
+2. **阶段永远与画面一致**——`phase` 是唯一权威，`view` 只读它。
+3. **无意义的键什么都不做**——返回空串表示成功，非空表示状态栏要显示的文字。
+
+---
+
+## 5. record —— 可复现
+
+```cpp
+class Recorder {
+public:
+    explicit Recorder(std::uint32_t seed);
+    void recordPlay(int player, int handIndex, Side side, Coordinate position);
+    void recordDraw(int player, DrawSource source);
+    void recordChoice(int optionIndex);
+    const std::vector<std::string>& getLines() const;
+    bool save(const std::string& path) const;
+};
+bool loadActions(const std::string& path, std::uint32_t& seed, std::vector<std::string>& lines);
+std::string applyActions(Game& game, const std::vector<std::string>& lines);
+```
+
+日志格式（每行一条）：
+
+```
+seed 12345
+choose 0
+play 0 1 F 2 4
+draw 0 5
+```
+
+重放**不做决策**，只把动作重放一遍。同种子 + 同动作序列 → 逐字相同的结果，
+这是 AI 训练与回归测试的基础。
+
+---
+
+## 6. library —— 组合根
+
+```cpp
+class CardLibrary {
+public:
+    static CardLibrary& getInstance();
+    const std::vector<std::unique_ptr<Card>>& getCards() const;
+    const std::vector<Objective>& getObjectives() const;
+private:
+    CardLibrary();
+    CardLibrary(const CardLibrary&) = delete;
+    CardLibrary& operator=(const CardLibrary&) = delete;
+};
+```
+
+单例，第一次调用时构造 102 张卡与 16 张目标，全进程一份。
+`main` 把它的表交给 `Game::create`——**`model` 不直接认识 `data`**，测试可以传一小份自造牌表。
+
+---
+
+## 7. main 与三个入口
+
+`main.cpp` 按第一个参数分派：
+
+| 参数 | 行为 |
 |---|---|
-| 卡牌归属 | 编译进程序的静态表，全项目一份，所有地方存 `const Card*` |
-| 卡牌继承 | `Card` 抽象，三个子类；基类只留角与分值，界和永久资源下放 |
-| 计分类型 | `GoldScoring` 五值枚举，把「计分方式」和「计哪个物品」合成一个字段 |
-| 覆盖状态存哪 | `PlacedCard` 上四个位，不进 `Card` |
-| 候选位置 | `Board` 维护 `frontier` 集合，落子时增量更新，查询线性于周长 |
-| 单例 | 只有 `CardLibrary`，只出现在装配层，`Game` 仍收数据参数 |
-| 打印 | `Card::print` 是虚函数，`GoldCard` 重写时先调基类再补自己的字段 |
-| 覆盖如何判 | 只增不减，新牌置邻居的位，新牌四角初始未覆盖 |
-| 相邻判据 | 坐标差 `(±1,±1)`，等价于两牌共享一个角 |
-| 隐藏角 | 不能作锚点，被压住时不产生符号变化，金卡也不计这个角 |
-| 目标卡参数 | 不进类，集中在 `scoreObjective` 按编号查表 |
-| 容器 | 逻辑层只用 `std::vector` 和有序 `std::map`，不用 `unordered_map` |
-| 随机 | 只有 `Deck` 构造用种子，自己实现打乱，跨平台可复现 |
-| 错误 | 数据错误抛 `Exception`，玩家动作错误返回字符串 |
-| 界面依赖 | 逻辑层不 include 任何渲染头文件 |
+| （无） | 交互式终端游戏：`Terminal` + `Session` + `view` |
+| `dump` | 自动下完一局并把动作日志写到 `replay.txt` |
+| `replay` | 读 `replay.txt` 重放，打印谁赢 |
+| `glyphs` | 打印符号表（调试用） |
 
-## 还没定
+`tools/` 下另有三个独立入口，共用同一套 `model`：
 
-87 到 94 八张目标卡的词和颜色表，需要对着实体卡面确认。
+| 程序 | 用途 |
+|---|---|
+| `versus.exe` | 手写策略自己对自己，评估策略强弱 |
+| `solitaire.exe` | 手写策略对 Tybor |
+| `multi.exe` | 四人局自动对局 |
 
-`Game::create` 的玩家参数形态：现在只收名字，起始卡和颜色怎么分配还没定。
+---
 
-动作日志的文本格式和状态摘要函数，做重放和训练时再加。
+## 8. 必须记牢的不变量
 
-单人模式尚未设计。
+1. **坐标**：邻接 `(±1, ±1)`，`x + y` 恒偶；两张相邻牌共享恰好一个角格。
+2. **覆盖**：位在 `PlacedCard`，单调增加，从不撤销；新牌四角初始未覆盖。
+3. **唯一性**：`Card` 对象全进程一份，一律 `const Card*`；`Card` 禁止拷贝。
+4. **随机**：只有 `Deck` 构造时的种子，自己实现 Fisher–Yates；不用 `std::shuffle`、不用 `unordered_map`、不用指针作键。
+5. **错误**：数据错误抛 `Exception`；玩家错误返回 `std::string`；内部不写防御性检查。
+6. **`create` 的顺序**：洗牌 → 起始卡 → 手牌 → 明置区 → 公共目标 → 秘密目标候选，颠倒会导致重复发牌。
 
-图形界面尚未设计。
+---
+
+## 9. 三条设计原则
+
+**一个概念一处实现。** 斜线怎么走、一张牌属于哪个界、三张目标怎么求和，都只有一处代码。
+前面有过两次教训：`diagonalRuns` 和 `recommend.cpp` 各写一遍斜线，两边一起错；
+`scoreObjective` 与 `partialOf` 各一套分派，加一族就漏一处。
+
+**少变量，多接口。** `Session` 不存候选格，`Board` 只缓存一个 `frontier`，
+`Deck` 洗完之后不保留随机状态。能现算的不存，存了就必须保证它永远正确。
+
+**错误分两类。** 数据错误（牌表坏、目标 id 未知）是程序员的问题，抛异常，
+在最外层统一打印并退出；玩家操作错误（付不起、位置不合法）是使用者的日常，
+返回字符串，由输入层显示在状态栏。
+
+---
+
+## 10. 课堂概念的对应
+
+**Adapter（适配器）。** `Session::handleKey(char, Game&, Recorder&)` 就是适配器：
+把终端的一个字符翻译成一次领域调用，自身不实现规则，只做翻译与守卫。
+再往下一层，`view` 的 `Terminal::readKey` 把 Win32 方向键码翻译成 `'U' 'D' 'L' 'R'`。
+两层适配器：硬件 → 字符 → 领域动作。
+
+**Pile 与 List。** `Deck` 是 pile：接口只有 `draw()`（从一端取）、`isEmpty()`、`getSize()`。
+`Player::hand` 是 list：`getHandCard(i)`、`takeFromHand(i)` 可以从中间取。
+`Deck` 内部虽然用 `std::vector` 存，但**接口刻意做成 pile**，因为规则只允许从顶上摸；
+暴露成 list 就等于让"从牌堆中间抽一张"这种非法操作变得可能。
+唯一的例外是 `takeKingdom`，只给单人模式开局用。
+
+**私有继承。** 项目里**没有用**，这是有意的。唯一一处继承是 `ResourceCard : public Card`，
+公有继承 + 抽象基类 + 多态替换。私有继承的语义是"用基类的实现构造自己"，
+等价于组合且更隐蔽；我们所有复用点都是"拥有一个"（`Player` 拥有 `Board`，`Game` 拥有 `Player`），
+所以一律用组合。
+
+---
+
+## 11. 维护导航：改什么去哪
+
+| 想改的东西 | 去哪 |
+|---|---|
+| 卡牌数值、目标卡内容 | `assets/data.json` → 跑 `tools/gen_data.py` → `data.hpp` |
+| 目标卡的图案、颜色、方向 | `shapeOf()`（`src/model.cpp`） |
+| 某族目标怎么算分 | `scoreObjective` 里对应的静态函数 |
+| 邻接规则、可落子判据 | `Board::canPlace` / `Board::place` |
+| 回合流程、结束条件 | `Game::advanceTurn` / `checkEndTrigger` / `finish` |
+| 单人 AI 的行动 | `Game::tyborTurn` |
+| 按键行为 | `src/control.cpp` 的 `observeKey` / `placeKey` / `drawKey` |
+| 开局发牌顺序 | `Game::create` |
+| 日志格式 | `record.cpp` 的读写两侧（必须同步改） |
+| 符号、界的取值 | `types.hpp` 枚举（**改了会影响所有位运算与数组下标**） |
+
+---
+
+## 12. 已知问题
+
+1. **引擎在罕见局面挂死**：一次长跑在第 90 轮后进程空转数小时且无输出。
+   已加两处防护（单局决策数上限、每局记录种子），还没定位到具体局面。
+2. **没有自动化测试**：目前靠三个固定数字守规则——`versus one 100` 的整行输出、
+   `replay` 的赢家、`bridge` 的重放动作数。规则一旦悄悄改变行为，只能靠人眼。
+3. **`Game` 一个类干四件事**：牌堆、棋盘、回合、计分，11 个字段、21 个公有方法（另有 8 个私有 helper）。
+   能拆的是 `tyborTurn`（单人规则）与 `matchesObjective`（目标匹配），但还没到非拆不可的地步。

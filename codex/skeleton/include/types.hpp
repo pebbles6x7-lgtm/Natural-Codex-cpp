@@ -91,10 +91,10 @@ enum class GoldScoring : std::uint8_t {
 
 // The four face up slots come first so they index the centre array directly.
 enum class DrawSource : std::uint8_t {
-    ResourceSlot1 = 0,
-    ResourceSlot2 = 1,
-    GoldSlot1 = 2,
-    GoldSlot2 = 3,
+    LeftResource = 0,
+    LeftGold = 1,
+    RightResource = 2,
+    RightGold = 3,
     ResourceDeck = 4,
     GoldDeck = 5,
 };
