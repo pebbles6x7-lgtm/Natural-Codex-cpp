@@ -489,7 +489,7 @@ int getCurrentPlayerIndex() const;   // turnIndex % players.size()
 
 ### 5.3 终局有两条路
 
-终局条件只有两个：有人到 20 分，或者牌堆与明置区都没有可抽的牌。触发时不立即结束，而是记下 `lastTurnIndex`，让每个人走完本轮，保证先后手公平。`hasDrawSource()` 把第二条路显式化——没有它，玩家会卡在抽牌阶段出不来。
+终局条件只有两个：有人到 20 分，或者牌堆与明置区都没有可抽的牌。触发时不立即结束，而是记下 `lastTurnIndex`，让每个人走完本轮，保证先后手公平。`hasDrawSource()` 把第二条路显式化：抽牌阶段总能取到牌，取不到即判终局。
 
 ```cpp
 if (!hasDrawSource() || reachedTwenty) {
@@ -693,7 +693,7 @@ private:
 
 ### 7.3 一个码点一格
 
-`Canvas` 里每个格就是一个 `char32_t` 加一个颜色。终端把每个码点都按一格宽处理，因此框线、方块和符号可以混排而不错位——这是踩过双宽字符的坑之后定下的约定。
+`Canvas` 里每个格就是一个 `char32_t` 加一个颜色。终端把每个码点都按一格宽处理，因此框线、方块和符号可以混排而不错位——框线、方块与符号因此可以混排。
 
 ```cpp
 void put(int column, int row, std::string_view text, Color color = Color::Default);
