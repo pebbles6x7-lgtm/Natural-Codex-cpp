@@ -22,3 +22,6 @@ Thumbs.db
 
 # Local working guide, not part of the deliverable
 codex/AGENTS.md
+
+# Hand-in archive
+dist/

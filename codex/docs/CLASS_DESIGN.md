@@ -139,7 +139,7 @@ int indexOf(CornerPosition);
 
 ## 3. model —— 规则
 
-### 3.1 卡：一个抽象基类，三个子类
+### 3.1 卡：一个抽象基类，四个子类
 
 | 类 | 字段 | 说明 |
 |---|---|---|
@@ -147,6 +147,7 @@ int indexOf(CornerPosition);
 | `ResourceCard` | `kingdom` | 资源卡，无成本、无额外分 |
 | `StarterCard` | `frontPermanent` | 起始卡，正面额外给永久符号 |
 | `GoldCard` | `kingdom`, `cost`, `scoring` | 金卡，要付成本，按 `GoldScoring` 计分 |
+| `SpiritCard` | `inner`, `spirit` | 装饰器：转发 `inner` 的一切，只在 `getPermanent` 上加一个符号 |
 
 `Card` 的接口：
 
@@ -231,7 +232,7 @@ private:
 ```
 
 - 构造时用种子做一次 Fisher–Yates 洗牌，之后**只从一端取**：这是 pile 语义。
-- 洗牌不用 `std::shuffle`，自己实现线性同余 + Fisher–Yates，保证跨平台逐位一致。
+- 洗牌不用 `std::shuffle`（算法实现定义），用 `std::mt19937` 加手写 Fisher–Yates，跨平台逐位一致。
 - 洗牌结束后随机源就消失了：`Deck` 只剩一个 `std::vector`，没有隐藏的 RNG 状态。
 - `takeKingdom` 是唯一能从中间取的操作，只给单人模式开局用（Tybor 的四个资源）。
 
@@ -415,7 +416,7 @@ Coordinate lineStep(Direction direction);     // 斜线方向 → 步长
 Coordinate elbowArms(Direction direction);    // L 形 → 两臂偏移
 ```
 
-这七个函数是**唯一**的规则实现：AI 与提示层也调用它们，不另写一份。
+这七个函数是**唯一**的规则实现：评分、提示与面板都调用它们，不另写一份。
 
 `scoreObjective` 按 `shapeOf(obj).kind` 分派到五族计分，全部读 `Board::getVisibleSymbols()`
 ——被压住的符号永远不计分，这是曾经的一个 bug（旧代码遍历所有牌，把盖住的也算进去了）。
@@ -507,7 +508,7 @@ draw 0 5
 ```
 
 重放**不做决策**，只把动作重放一遍。同种子 + 同动作序列 → 逐字相同的结果，
-这是 AI 训练与回归测试的基础。
+这是回放与回归验证的基础。
 
 ---
 
@@ -527,7 +528,7 @@ private:
 ```
 
 单例，第一次调用时构造 102 张卡与 16 张目标，全进程一份。
-`main` 把它的表交给 `Game::create`——**`model` 不直接认识 `data`**，测试可以传一小份自造牌表。
+`GameBuilder` 收下它的表——**`model` 不直接认识 `data`**，测试可以传一小份自造牌表。
 
 ---
 
@@ -607,9 +608,9 @@ private:
 | 某族目标怎么算分 | `scoreObjective` 里对应的静态函数 |
 | 邻接规则、可落子判据 | `Board::canPlace` / `Board::place` |
 | 回合流程、结束条件 | `Game::advanceTurn` / `checkEndTrigger` / `finish` |
-| 单人 AI 的行动 | `Game::tyborTurn` |
+| 单人自动机的行动 | `Game::tyborTurn` |
 | 按键行为 | `src/control.cpp` 的 `observeKey` / `placeKey` / `drawKey` |
-| 开局发牌顺序 | `Game::create` |
+| 开局发牌顺序 | `GameBuilder::build` |
 | 日志格式 | `record.cpp` 的读写两侧（必须同步改） |
 | 符号、界的取值 | `types.hpp` 枚举（**改了会影响所有位运算与数组下标**） |
 
@@ -620,6 +621,6 @@ private:
 1. **引擎在罕见局面挂死**：一次长跑在第 90 轮后进程空转数小时且无输出。
    已加两处防护（单局决策数上限、每局记录种子），还没定位到具体局面。
 2. **没有自动化测试**：目前靠三个固定数字守规则——`versus one 100` 的整行输出、
-   `replay` 的赢家、`bridge` 的重放动作数。规则一旦悄悄改变行为，只能靠人眼。
+   `replay` 的赢家、重放的动作数。规则一旦悄悄改变行为，只能靠人眼。
 3. **`Game` 一个类干四件事**：牌堆、棋盘、回合、计分，11 个字段、21 个公有方法（另有 8 个私有 helper）。
    能拆的是 `tyborTurn`（单人规则）与 `matchesObjective`（目标匹配），但还没到非拆不可的地步。

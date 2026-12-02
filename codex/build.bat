@@ -4,14 +4,14 @@ rem Needs only the MSVC command line tools; no CMake, no extra runtime DLLs.
 
 setlocal
 set "ROOT=%~dp0"
-set "VCVARS=C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
 
-if not exist "%VCVARS%" (
-    echo Could not find vcvars64.bat at "%VCVARS%".
+where cl >nul 2>nul
+if errorlevel 1 call :findvc
+where cl >nul 2>nul
+if errorlevel 1 (
+    echo Could not find cl.exe. Install the Visual Studio C++ build tools.
     exit /b 1
 )
-
-call "%VCVARS%" >nul || exit /b 1
 
 if not exist "%ROOT%bin" mkdir "%ROOT%bin"
 if exist "%ROOT%obj" rmdir /s /q "%ROOT%obj"
@@ -31,3 +31,24 @@ if not "%RESULT%"=="0" (
     exit /b %RESULT%
 )
 echo Built bin\codex.exe
+exit /b 0
+
+rem Finds the developer command prompt environment, newest installation first.
+:findvc
+if exist "%ProgramFiles(x86)%\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" call "%ProgramFiles(x86)%\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul
+if exist "%ProgramFiles%\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" call "%ProgramFiles%\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%VSWHERE%" goto trypaths
+for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do (
+    if exist "%%i\VC\Auxiliary\Build\vcvars64.bat" call "%%i\VC\Auxiliary\Build\vcvars64.bat" >nul
+)
+exit /b 0
+
+:trypaths
+for %%v in (2022 2019 2017) do (
+    for %%e in (Community Professional Enterprise BuildTools) do (
+        if exist "%ProgramFiles%\Microsoft Visual Studio\%%v\%%e\VC\Auxiliary\Build\vcvars64.bat" call "%ProgramFiles%\Microsoft Visual Studio\%%v\%%e\VC\Auxiliary\Build\vcvars64.bat" >nul
+        if exist "%ProgramFiles(x86)%\Microsoft Visual Studio\%%v\%%e\VC\Auxiliary\Build\vcvars64.bat" call "%ProgramFiles(x86)%\Microsoft Visual Studio\%%v\%%e\VC\Auxiliary\Build\vcvars64.bat" >nul
+    )
+)
+exit /b 0

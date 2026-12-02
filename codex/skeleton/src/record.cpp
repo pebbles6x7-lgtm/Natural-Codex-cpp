@@ -26,6 +26,10 @@ void Recorder::recordDraw(int player, DrawSource source) {
     lines.push_back(line.str());
 }
 
+void Recorder::recordSpirit(int player, int handIndex) {
+    lines.push_back("spirit " + std::to_string(player) + ' ' + std::to_string(handIndex));
+}
+
 void Recorder::recordChoice(int optionIndex) {
     lines.push_back("choose " + std::to_string(optionIndex));
 }
@@ -67,7 +71,17 @@ std::string applyActions(Game& game, const std::vector<std::string>& lines) {
         std::string kind;
         in >> kind;
 
-        if (kind == "choose") {
+        if (kind == "spirit") {
+            int player = 0;
+            int handIndex = 0;
+            in >> player >> handIndex;
+            if (!in) return "malformed line: " + line;
+            try {
+                game.useSpirit(player, handIndex);
+            } catch (const Exception& error) {
+                return error.getInfo();
+            }
+        } else if (kind == "choose") {
             int option = 0;
             in >> option;
             if (!in) return "malformed line: " + line;

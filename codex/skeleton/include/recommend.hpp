@@ -6,7 +6,7 @@
 
 namespace codex {
 
-// The steady weights of the strategy: the printed points, the progress potential and
+// The steady weights of the hint: the printed points, the progress potential and
 // the credit a pattern gets when it is one card short. Everything else was measured
 // flat and deleted.
 struct Weights {
@@ -28,8 +28,8 @@ struct Recommendation {
 // objective.
 Recommendation recommend(const Game& game, int playerIndex, const Weights& weights = Weights{});
 
-// One legal placement with the score the strategy gives it. The whole list is what a
-// teacher needs: the score of every move, not only the best one.
+// One legal placement with the score the hint gives it. The whole list is what the
+// hint needs: the score of every move, not only the best one.
 struct ScoredMove {
     int handIndex = 0;
     Side side = Side::Front;

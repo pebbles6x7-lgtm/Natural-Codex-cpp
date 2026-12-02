@@ -29,8 +29,10 @@ int main(int argc, char** argv) {
     for (int i = 0; i < players; ++i) names.push_back("p" + std::to_string(i));
 
     for (int seed = 1; seed <= games; ++seed) {
-        Game game = Game::create(data::cards(), data::objectives(), names,
-                                 static_cast<std::uint32_t>(seed));
+        Game game = GameBuilder(data::cards(), data::objectives(),
+                                static_cast<std::uint32_t>(seed))
+                        .withPlayers(names)
+                        .build();
         while (game.getSecretChooser() >= 0) game.chooseSecretObjective(0);
 
         int steps = 0;

@@ -37,11 +37,11 @@ int runGlyphs() {
 // frame. The policy is flat, but every key still goes through Session, so this
 // covers placement, drawing, Tybor's turns and the end of the game at once.
 int runDump() {
-    codex::Game game = codex::Game::createSolo(
-        codex::CardLibrary::getInstance().getCards(),
-        codex::CardLibrary::getInstance().getObjectives(),
-        "player",
-        kSeed);
+    codex::Game game = codex::GameBuilder(
+                            codex::CardLibrary::getInstance().getCards(),
+                            codex::CardLibrary::getInstance().getObjectives(), kSeed)
+                            .withSolo("player")
+                            .build();
 
     codex::Session session;
     session.beginTurn(game.getCurrentPlayerIndex());
@@ -79,11 +79,11 @@ int runReplay() {
         return 1;
     }
 
-    codex::Game game = codex::Game::createSolo(
-        codex::CardLibrary::getInstance().getCards(),
-        codex::CardLibrary::getInstance().getObjectives(),
-        "player",
-        seed);
+    codex::Game game = codex::GameBuilder(
+                            codex::CardLibrary::getInstance().getCards(),
+                            codex::CardLibrary::getInstance().getObjectives(), seed)
+                            .withSolo("player")
+                            .build();
 
     const std::string error = codex::applyActions(game, lines);
     if (!error.empty()) {
@@ -100,32 +100,110 @@ int runReplay() {
 
 }   // namespace
 
+namespace {
+
+// What the start menu decided: a solo game against the automa, or a hot seat game for
+// two to four players sharing one keyboard.
+struct Setup {
+    bool solo = false;
+    std::vector<std::string> names;
+};
+
+int toCount(const std::string& line) {
+    if (line.size() != 1 || line[0] < '1' || line[0] > '4') return 0;
+    return line[0] - '0';
+}
+
+Setup askSetup() {
+    std::cout << "codex naturalis\n\n"
+                 " 1  solo    you against tybor\n"
+                 " 2  two players, one keyboard\n"
+                 " 3  three players, one keyboard\n"
+                 " 4  four players, one keyboard\n\n"
+                 "number of players: "
+              << std::flush;
+    std::string line;
+    if (!std::getline(std::cin, line)) return {};
+    const int count = toCount(line);
+    if (count == 0) {
+        std::cout << "please type 1, 2, 3 or 4\n";
+        return {};
+    }
+
+    Setup setup;
+    setup.solo = count == 1;
+    for (int index = 1; index <= count; ++index) {
+        std::cout << "name of player " << index << " (default player " << index << "): "
+                  << std::flush;
+        std::string name;
+        if (!std::getline(std::cin, name)) return {};
+        if (name.empty()) name = "player " + std::to_string(index);
+        setup.names.push_back(name);
+    }
+    return setup;
+}
+
+}   // namespace
+
+// One frame to standard output: enough to check a layout change or to take a
+// screenshot for the report without a live terminal.
+int runFrame() {
+    const std::vector<std::unique_ptr<codex::Card>>& cards =
+        codex::CardLibrary::getInstance().getCards();
+    const std::vector<codex::Objective>& objectives =
+        codex::CardLibrary::getInstance().getObjectives();
+
+    codex::GameBuilder builder(cards, objectives, kSeed);
+    builder.withPlayers({"Alice", "Bob"});
+    codex::Game game = builder.build();
+    while (game.getSecretChooser() >= 0) game.chooseSecretObjective(0);
+
+    codex::Session session;
+    session.beginTurn(game.getCurrentPlayerIndex());
+    codex::Canvas canvas(100, 30);
+    render(game, session, canvas);
+    canvas.print(std::cout);
+    return 0;
+}
+
 int main(int argc, char* argv[]) {
     const std::string mode = argc > 1 ? argv[1] : "";
 
     if (mode == "glyphs") return runGlyphs();
     if (mode == "dump") return runDump();
     if (mode == "replay") return runReplay();
+    if (mode == "frame") return runFrame();
 
-    codex::Terminal terminal;
-
-    while (terminal.getColumns() < kMinColumns || terminal.getRows() < kMinRows) {
-        std::cout << "\x1b[2J\x1b[H"
-                  << "enlarge the window to at least " << kMinColumns << 'x' << kMinRows << " (now "
-                  << terminal.getColumns() << 'x' << terminal.getRows()
-                  << "), any key to retry, Q to quit\r"
-                  << std::flush;
-        if (terminal.readKey() == 'Q') return 0;
-    }
-
-    const bool solo = mode != "multi";
     const std::vector<std::unique_ptr<codex::Card>>& cards =
         codex::CardLibrary::getInstance().getCards();
     const std::vector<codex::Objective>& objectives =
         codex::CardLibrary::getInstance().getObjectives();
-    codex::Game game =
-        solo ? codex::Game::createSolo(cards, objectives, "player", kSeed)
-             : codex::Game::create(cards, objectives, {"player"}, kSeed);
+
+    // The menu is asked before the terminal takes the console over: raw key reading and
+    // line input do not mix, and a name needs a whole line.
+    codex::GameBuilder builder(cards, objectives, kSeed);
+    if (mode == "solo") {
+        builder.withSolo("player");
+    } else {
+        const Setup setup = askSetup();
+        if (setup.names.empty()) return 0;
+        if (setup.solo) {
+            builder.withSolo(setup.names.front());
+        } else {
+            builder.withPlayers(setup.names);
+        }
+    }
+    codex::Game game = builder.build();
+
+    codex::Terminal terminal;
+    while (terminal.getColumns() < kMinColumns || terminal.getRows() < kMinRows) {
+        std::cout << "\x1b[2J\x1b[H"
+                  << "enlarge the window to at least " << kMinColumns << 'x' << kMinRows
+                  << " (now " << terminal.getColumns() << 'x' << terminal.getRows()
+                  << "), any key to retry, Q to quit\r"
+                  << std::flush;
+        if (terminal.readKey() == 'Q') return 0;
+    }
 
     codex::Session session;
     session.beginTurn(game.getCurrentPlayerIndex());

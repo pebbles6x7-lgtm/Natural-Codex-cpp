@@ -1,7 +1,7 @@
 #pragma once
 
 // Composition root. The only place that reads the compiled card table;
-// main hands it to Game::create, so tests can hand over their own cards.
+// main hands it to GameBuilder, so tests can hand over their own cards.
 
 #include <memory>
 #include <vector>

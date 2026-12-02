@@ -106,6 +106,32 @@ private:
 
 SymbolCounts symbolsOf(const Card& card, Side side);
 
+// A card with one more permanent symbol: a spirit attached to it. The wrapped card
+// stays untouched and shared, so the decorator forwards everything it does not
+// change, and only the permanent symbols grow.
+class SpiritCard : public Card {
+public:
+    SpiritCard(const Card& inner, Symbol spirit);
+
+    CardKind getKind() const override;
+    std::optional<Kingdom> getKingdom() const override;
+    std::vector<Symbol> getPermanent(Side s) const override;
+
+    bool canPay(const SymbolCounts& visibleBefore) const override;
+    int placeScore(int coveredCorners, const SymbolCounts& visibleAfter) const override;
+
+    const Card& getInner() const;
+    Symbol getSpirit() const;
+
+private:
+    const Card& inner;
+    Symbol spirit;
+};
+
+// The decorated card, created once per (card, spirit) pair and shared afterwards, so
+// the deck, the hands and the board keep storing plain pointers.
+const Card* empower(const Card& card, Symbol spirit);
+
 // objectives
 
 // Identity, value and the rule it counts by: how to score, and the two symbols the
@@ -214,7 +240,8 @@ private:
 
 class Player {
 public:
-    Player(std::string name, const Card& starter, Side starterSide);
+    Player(std::string name, const Card& starter, Side starterSide,
+           Symbol spirit = Symbol::None);
 
     const std::string& getName() const;
     Board& getBoard();
@@ -234,6 +261,16 @@ public:
     int getScore() const;
     void addScore(int points);
 
+    // The spirit this player was dealt, and whether it has been used yet. One spirit
+    // per player per game: it empowers one card of the hand, once.
+    Symbol getSpirit() const;
+    bool hasSpirit() const;
+    void spendSpirit();
+
+    // Replaces one hand card with its decorated version. The spirit is spent by the
+    // caller, so this stays a pure hand edit.
+    void empowerInHand(int index, Symbol symbol);
+
     void print(std::ostream& out) const;
 
 private:
@@ -243,6 +280,8 @@ private:
     std::vector<const Objective*> secretOptions;
     const Objective* secretObjective;
     int score;
+    Symbol spirit;
+    bool spiritUsed;
 };
 
 // solo
@@ -269,20 +308,10 @@ private:
 
 enum class TurnState : std::uint8_t { Place, Draw };
 
+class GameBuilder;
+
 class Game {
 public:
-    // The card table is passed in: main hands over the compiled table,
-    // tests hand over a handful of cards.
-    static Game create(const std::vector<std::unique_ptr<Card>>& cards,
-                       const std::vector<Objective>& objectives,
-                       const std::vector<std::string>& playerNames,
-                       std::uint32_t seed);
-
-    // One human against Tybor, who plays his own turn after every human turn.
-    static Game createSolo(const std::vector<std::unique_ptr<Card>>& cards,
-                           const std::vector<Objective>& objectives,
-                           const std::string& playerName,
-                           std::uint32_t seed);
 
     GameMode getMode() const;
 
@@ -315,9 +344,18 @@ public:
     void playCard(int playerIndex, int handIndex, Side side, Coordinate position);
     void drawCard(int playerIndex, DrawSource source);
 
+    // A player may spend their single spirit on one card of their hand, and that card
+    // keeps the extra symbol for the rest of the game.
+    bool canUseSpirit(int playerIndex) const;
+    void useSpirit(int playerIndex, int handIndex);
+
     void print(std::ostream& out) const;
 
 private:
+    // Only the builder assembles a game: the deal order is an invariant, and it
+    // lives in one place instead of in every caller.
+    friend class GameBuilder;
+
     Game();
     void refillCentre();
     void refillSlot(int slot);
@@ -338,6 +376,35 @@ private:
     int lastTurnIndex;      // -1 until the end has been triggered
     TurnState turnState;
     bool finished;
+};
+
+// Assembles a game. One deal protocol, two recipes: a table of human players, or a
+// single human against the automa. Construction stays here so no caller can deal in
+// the wrong order, which would put the same card in two hands.
+class GameBuilder {
+public:
+    GameBuilder(const std::vector<std::unique_ptr<Card>>& cards,
+                const std::vector<Objective>& objectives,
+                std::uint32_t seed);
+
+    // The human seats, in turn order.
+    GameBuilder& withPlayers(std::vector<std::string> playerNames);
+
+    // The solo recipe: one human seat, and Tybor draws his four starting resources.
+    GameBuilder& withSolo(std::string name);
+
+    Game build() const;
+
+private:
+    // Splits the compiled table by kind, which is what the decks are built from.
+    void sortCards(std::vector<const Card*>& starters, std::vector<const Card*>& resources,
+                   std::vector<const Card*>& golds) const;
+
+    const std::vector<std::unique_ptr<Card>>& cards;
+    const std::vector<Objective>& objectives;
+    std::uint32_t seed;
+    std::vector<std::string> names;
+    bool solo;
 };
 
 // Points this objective is worth on this board.

@@ -1,6 +1,6 @@
 # Multi-player integration
 
-The rules layer has supported any number of players from the beginning: `Game::create` takes a
+The rules layer has supported any number of players from the beginning: `GameBuilder` takes a
 vector of names, `getCurrentPlayerIndex()` says whose turn it is, and `getWinners()` returns all
 players tied at the best score. What is single-seat today is the terminal UI, not the game.
 
@@ -40,7 +40,9 @@ void chooseSecretObjective(int optionIndex);                  // line 290
 ## The loop a UI runs
 
 ```cpp
-Game game = Game::create(data::cards(), data::objectives(), names, seed);
+codex::GameBuilder builder(data::cards(), data::objectives(), seed);
+builder.withPlayers(names);
+codex::Game game = builder.build();
 
 while (true) {
     // 1. Pre-game: every player keeps one of two secret objectives, in seat order.
@@ -145,5 +147,5 @@ The model never draws, never reads input, and knows nothing about networks. A fr
 
 The rules layer gives every caller full access to every hand and to the deck contents. A networked
 or hot-seat UI must enforce what a player is allowed to see: their own hand, the centre, both
-boards, deck sizes and scores. Nothing enforces this for you, and an AI trained through the same
+boards, deck sizes and scores. Nothing enforces this for you, and any client built on the same
 interface sees whatever the interface chooses to expose.

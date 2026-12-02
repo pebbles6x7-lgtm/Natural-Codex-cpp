@@ -407,8 +407,12 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
                         : session.getPhase() == Phase::Draw ? "draw"
                                                             : "observe";
     canvas.put(column, row + 3, phase, Color::Cyan);
+    canvas.put(column, row + 4,
+               std::string("spirit ") + std::string(symbolIcon(player.getSpirit()))
+                   + (player.hasSpirit() ? " ready" : " used"),
+               player.hasSpirit() ? Color::Yellow : Color::Gray);
 
-    row += 4;
+    row += 5;
     if (const SoloOpponent* solo = game.getSoloOpponent()) {
         canvas.put(column, row, "tybor " + std::to_string(solo->getScore()) + "pt",
                    Color::White);
@@ -436,6 +440,17 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
         canvas.put(column + 1, row, "\u2588", symbolColor(second));
         canvas.put(column + 3, row, objective->getName(),
                    objective == player.getSecretObjective() ? Color::Yellow : Color::White);
+
+        // How far this objective has been built: the settled score plus the credit for
+        // patterns that are one card short, as a share of its full value.
+        const double progress = objectiveProgress(game, session.getPlayerIndex(), *objective);
+        const double target = static_cast<double>(objective->getPoints());
+        const double ratio = target > 0.0 ? (progress < 0.0 ? 0.0 : (progress > target ? 1.0 : progress / target)) : 0.0;
+        const int filled = static_cast<int>(ratio * 4.0 + 0.5);
+        std::string bar;
+        for (int cell = 0; cell < 4; ++cell) bar += cell < filled ? "\u2588" : "\u2591";
+        // A fixed column keeps the four bars aligned under each other.
+        canvas.put(column + 21, row, bar, filled == 4 ? Color::Yellow : Color::Gray);
         ++row;
     }
 }
