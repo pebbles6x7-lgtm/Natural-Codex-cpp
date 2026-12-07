@@ -9,10 +9,12 @@ to four players. A game is fully reproducible from a seed and an action log.
 ```
 cd codex
 build.bat                 compiles everything into bin\codex.exe
-bin\codex.exe             solo game against the automa
-bin\codex.exe multi       hot-seat game
+bin\codex.exe             start menu: 1 solo, 2-4 hot-seat
+bin\codex.exe solo        straight into a solo game
+bin\codex.exe multi       straight into a two-player hot-seat game
 bin\codex.exe dump        a bot plays a whole game and writes replay.txt
 bin\codex.exe replay      rebuilds that game from the log
+bin\codex.exe frame       prints one frame, for screenshots
 ```
 
 Windows with the MSVC command line tools is enough; there is no build system and no

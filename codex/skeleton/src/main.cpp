@@ -184,6 +184,8 @@ int main(int argc, char* argv[]) {
     codex::GameBuilder builder(cards, objectives, kSeed);
     if (mode == "solo") {
         builder.withSolo("player");
+    } else if (mode == "multi") {
+        builder.withPlayers({"player 1", "player 2"});
     } else {
         const Setup setup = askSetup();
         if (setup.names.empty()) return 0;

@@ -824,6 +824,7 @@ bool Game::canUseSpirit(int playerIndex) const {
 }
 
 void Game::useSpirit(int playerIndex, int handIndex) {
+    if (playerIndex != getCurrentPlayerIndex()) throw Exception("it is not your turn");
     Player& player = players[static_cast<std::size_t>(playerIndex)];
     if (!player.hasSpirit()) throw Exception("this player has no spirit left");
     player.empowerInHand(handIndex, player.getSpirit());

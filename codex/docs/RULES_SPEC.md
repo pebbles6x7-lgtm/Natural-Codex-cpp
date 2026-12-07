@@ -75,6 +75,9 @@ cards. It is recomputed (or incrementally maintained) after every placement.
 
 ## 2. Setup — 2 to 4 players
 
+The implementation also deals one spirit card to each player at setup; it is a
+project variant of the optional rule the brief allows, described in §15.
+
 1. Place the score track in the middle of the table.
 2. Shuffle the 40 resource cards into a face-down **resource deck**; reveal the top **2** cards
    face-up. Same for the 40 gold cards (a **gold deck**, 2 face-up cards).
@@ -600,3 +603,20 @@ The loader must reject a data file unless:
 ---
 
 *End of specification.*
+
+## 15. Spirit cards (project variant)
+
+The brief allows playing "eventuellement les cartes esprits"; the deck contains none,
+so this is a house rule with one card per player.
+
+- **Setup.** Each player is dealt one spirit card, drawn from the seven symbol classes
+  (four kingdoms, three objects) without replacement.
+- **Use.** Once per game, on your own turn, before placing your card: choose one card in
+  your hand and the spirit strengthens it. That card keeps one extra symbol on both
+  faces for the rest of the game.
+- **Effect.** Only the permanent symbols change: the extra symbol counts for costs,
+  for objectives and for the opponent's view of your board. Points, corners and
+  placement legality are untouched.
+- **Representation.** The strengthened card is a decorator over the original, created
+  once per (card, spirit) pair and shared, so a card keeps its identity and the game
+  stays copyable.

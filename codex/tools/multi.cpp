@@ -23,7 +23,8 @@ DrawSource firstSource(const Game& game) {
 } // namespace
 
 int main(int argc, char** argv) {
-    const int players = argc > 1 ? std::atoi(argv[1]) : 2;
+    // The rules allow one to four players; a test tool should not invent a fifth.
+    const int players = std::min(4, std::max(2, argc > 1 ? std::atoi(argv[1]) : 2));
     const int games = argc > 2 ? std::atoi(argv[2]) : 10;
     std::vector<std::string> names;
     for (int i = 0; i < players; ++i) names.push_back("p" + std::to_string(i));
