@@ -18,7 +18,6 @@ public:
     void recordPlay(int player, int handIndex, Side side, Coordinate position);
     void recordDraw(int player, DrawSource source);
     void recordChoice(int optionIndex);
-    void recordSpirit(int player, int handIndex);
 
     const std::vector<std::string>& getLines() const;
 

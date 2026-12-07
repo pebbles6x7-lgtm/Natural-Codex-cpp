@@ -75,8 +75,7 @@ Session::Session()
       focus(0),
       cursor(0, 0),
       sourceIndex(0),
-      hint(false),
-      choosingSpirit(false) {}
+      hint(false) {}
 
 Phase Session::getPhase() const { return phase; }
 
@@ -93,8 +92,6 @@ DrawSource Session::getDrawSource() const {
 }
 
 bool Session::getHint() const { return hint; }
-
-bool Session::getChoosingSpirit() const { return choosingSpirit; }
 
 const Card* Session::getFocusedCard(const Game& game) const {
     return focusAt(game).first;
@@ -122,7 +119,6 @@ void Session::beginTurn(int index) {
     side = Side::Front;
     focus = 0;
     sourceIndex = 0;
-    choosingSpirit = false;
 }
 
 void Session::moveFocus(const Game& game, int delta) {
@@ -149,39 +145,14 @@ std::string Session::handleKey(char key, Game& game, Recorder& recorder) {
     }
 
     switch (phase) {
-        case Phase::Observe: return observeKey(key, game, recorder);
+        case Phase::Observe: return observeKey(key, game);
         case Phase::Place:   return placeKey(key, game, recorder);
         case Phase::Draw:    return drawKey(key, game, recorder);
     }
     return {};
 }
 
-std::string Session::observeKey(char key, Game& game, Recorder& recorder) {
-    // The spirit is spent before a card is placed, so its choice lives here and not in
-    // the placement table: 's' opens it and the digits then say which hand card takes it.
-    if (choosingSpirit) {
-        if (key == 's' || key == 'w') {
-            choosingSpirit = false;
-            return {};
-        }
-        if (key < '1' || key > '3') return {};
-        const int index = key - '1';
-        try {
-            game.useSpirit(playerIndex, index);
-        } catch (const Exception& error) {
-            return error.getInfo();
-        }
-        recorder.recordSpirit(playerIndex, index);
-        choosingSpirit = false;
-        return std::string("your spirit is on hand card ") + static_cast<char>('1' + index);
-    }
-
-    if (key == 's') {
-        if (!game.canUseSpirit(playerIndex)) return "your spirit is already spent";
-        choosingSpirit = true;
-        return "press 1-3 to spend your spirit on a hand card, s to cancel";
-    }
-
+std::string Session::observeKey(char key, Game& game) {
     if (key == 'L' || key == 'U') {
         moveFocus(game, -1);
         return {};

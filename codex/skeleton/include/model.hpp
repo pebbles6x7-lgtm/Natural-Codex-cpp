@@ -106,32 +106,6 @@ private:
 
 SymbolCounts symbolsOf(const Card& card, Side side);
 
-// A card with one more permanent symbol: a spirit attached to it. The wrapped card
-// stays untouched and shared, so the decorator forwards everything it does not
-// change, and only the permanent symbols grow.
-class SpiritCard : public Card {
-public:
-    SpiritCard(const Card& inner, Symbol spirit);
-
-    CardKind getKind() const override;
-    std::optional<Kingdom> getKingdom() const override;
-    std::vector<Symbol> getPermanent(Side s) const override;
-
-    bool canPay(const SymbolCounts& visibleBefore) const override;
-    int placeScore(int coveredCorners, const SymbolCounts& visibleAfter) const override;
-
-    const Card& getInner() const;
-    Symbol getSpirit() const;
-
-private:
-    const Card& inner;
-    Symbol spirit;
-};
-
-// The decorated card, created once per (card, spirit) pair and shared afterwards, so
-// the deck, the hands and the board keep storing plain pointers.
-const Card* empower(const Card& card, Symbol spirit);
-
 // objectives
 
 // Identity, value and the rule it counts by: how to score, and the two symbols the
@@ -240,8 +214,7 @@ private:
 
 class Player {
 public:
-    Player(std::string name, const Card& starter, Side starterSide,
-           Symbol spirit = Symbol::None);
+    Player(std::string name, const Card& starter, Side starterSide);
 
     const std::string& getName() const;
     Board& getBoard();
@@ -261,16 +234,6 @@ public:
     int getScore() const;
     void addScore(int points);
 
-    // The spirit this player was dealt, and whether it has been used yet. One spirit
-    // per player per game: it empowers one card of the hand, once.
-    Symbol getSpirit() const;
-    bool hasSpirit() const;
-    void spendSpirit();
-
-    // Replaces one hand card with its decorated version. The spirit is spent by the
-    // caller, so this stays a pure hand edit.
-    void empowerInHand(int index, Symbol symbol);
-
     void print(std::ostream& out) const;
 
 private:
@@ -280,8 +243,6 @@ private:
     std::vector<const Objective*> secretOptions;
     const Objective* secretObjective;
     int score;
-    Symbol spirit;
-    bool spiritUsed;
 };
 
 // solo
@@ -343,11 +304,6 @@ public:
     // Throws Exception when the player asks for something the rules forbid.
     void playCard(int playerIndex, int handIndex, Side side, Coordinate position);
     void drawCard(int playerIndex, DrawSource source);
-
-    // A player may spend their single spirit on one card of their hand, and that card
-    // keeps the extra symbol for the rest of the game.
-    bool canUseSpirit(int playerIndex) const;
-    void useSpirit(int playerIndex, int handIndex);
 
     void print(std::ostream& out) const;
 

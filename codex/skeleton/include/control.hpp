@@ -24,7 +24,6 @@ public:
     Coordinate getCursor() const;
     DrawSource getDrawSource() const;
     bool getHint() const;
-    bool getChoosingSpirit() const;
 
     // The card or objective under the observe cursor; at most one is set.
     const Card* getFocusedCard(const Game& game) const;
@@ -43,7 +42,7 @@ private:
     std::pair<const Card*, const Objective*> focusAt(const Game& game) const;
 
     // One function per phase: a key means something different in each of them.
-    std::string observeKey(char key, Game& game, Recorder& recorder);
+    std::string observeKey(char key, Game& game);
     std::string placeKey(char key, Game& game, Recorder& recorder);
     std::string drawKey(char key, Game& game, Recorder& recorder);
 
@@ -61,7 +60,6 @@ private:
     Coordinate cursor;
     int sourceIndex;
     bool hint;
-    bool choosingSpirit;
 };
 
 }   // namespace codex

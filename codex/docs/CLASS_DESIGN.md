@@ -147,7 +147,6 @@ int indexOf(CornerPosition);
 | `ResourceCard` | `kingdom` | 资源卡，无成本、无额外分 |
 | `StarterCard` | `frontPermanent` | 起始卡，正面额外给永久符号 |
 | `GoldCard` | `kingdom`, `cost`, `scoring` | 金卡，要付成本，按 `GoldScoring` 计分 |
-| `SpiritCard` | `inner`, `spirit` | 装饰器：转发 `inner` 的一切，只在 `getPermanent` 上加一个符号 |
 
 `Card` 的接口：
 
@@ -618,7 +617,7 @@ private:
 ## 12. 范围与验证
 
 本版本交付：单人（Tybor 自动机）与 2–4 人热座、开局菜单与玩家配置、五族目标计分、
-秘密目标二选一、精灵卡、动作日志与重放、`frame` 单帧渲染。
+秘密目标二选一、动作日志与重放、`frame` 单帧渲染。
 
 验证方式：`bin\codex.exe replay` 重建整局并给出赢家；`bin\codex.exe frame` 渲染一帧，
 用于比对版面与截图；重放的动作条数与日志行数一致，末帧与当场画面一致。

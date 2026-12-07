@@ -407,12 +407,7 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
                         : session.getPhase() == Phase::Draw ? "draw"
                                                             : "observe";
     canvas.put(column, row + 3, phase, Color::Cyan);
-    canvas.put(column, row + 4,
-               std::string("spirit ") + std::string(symbolIcon(player.getSpirit()))
-                   + (player.hasSpirit() ? " ready" : " used"),
-               player.hasSpirit() ? Color::Yellow : Color::Gray);
-
-    row += 5;
+    row += 4;
     if (const SoloOpponent* solo = game.getSoloOpponent()) {
         canvas.put(column, row, "tybor " + std::to_string(solo->getScore()) + "pt",
                    Color::White);

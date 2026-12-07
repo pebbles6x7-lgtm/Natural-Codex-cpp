@@ -333,58 +333,6 @@ void Board::print(std::ostream& out) const {
         << "] visible: " << visible;
 }
 
-// spirit card
-
-SpiritCard::SpiritCard(const Card& inner, Symbol spirit)
-    : Card(inner.getId(),
-           {{{inner.getCorner(Side::Front, CornerPosition::TopLeft),
-              inner.getCorner(Side::Front, CornerPosition::TopRight),
-              inner.getCorner(Side::Front, CornerPosition::BottomLeft),
-              inner.getCorner(Side::Front, CornerPosition::BottomRight)},
-             {inner.getCorner(Side::Back, CornerPosition::TopLeft),
-              inner.getCorner(Side::Back, CornerPosition::TopRight),
-              inner.getCorner(Side::Back, CornerPosition::BottomLeft),
-              inner.getCorner(Side::Back, CornerPosition::BottomRight)}}},
-           inner.getPoints()),
-      inner(inner),
-      spirit(spirit) {}
-
-CardKind SpiritCard::getKind() const { return inner.getKind(); }
-
-std::optional<Kingdom> SpiritCard::getKingdom() const { return inner.getKingdom(); }
-
-std::vector<Symbol> SpiritCard::getPermanent(Side s) const {
-    std::vector<Symbol> symbols = inner.getPermanent(s);
-    symbols.push_back(spirit);
-    return symbols;
-}
-
-bool SpiritCard::canPay(const SymbolCounts& visibleBefore) const {
-    return inner.canPay(visibleBefore);
-}
-
-int SpiritCard::placeScore(int coveredCorners, const SymbolCounts& visibleAfter) const {
-    return inner.placeScore(coveredCorners, visibleAfter);
-}
-
-const Card& SpiritCard::getInner() const { return inner; }
-
-Symbol SpiritCard::getSpirit() const { return spirit; }
-
-const Card* empower(const Card& card, Symbol spirit) {
-    if (spirit == Symbol::None) return &card;
-    // One decorated card per pair, kept for the life of the process: the deck, the
-    // hands and the board can then go on storing plain pointers, and copying a Game
-    // stays a copy of pointers.
-    static std::map<std::pair<int, int>, std::unique_ptr<Card>> cache;
-    const std::pair<int, int> key(card.getId(), static_cast<int>(spirit));
-    auto found = cache.find(key);
-    if (found == cache.end()) {
-        found = cache.emplace(key, std::make_unique<SpiritCard>(card, spirit)).first;
-    }
-    return found->second.get();
-}
-
 // objectives
 
 Coordinate lineStep(Direction direction) {
@@ -548,14 +496,12 @@ SymbolCounts symbolsOf(const Card& card, Side side) {
 
 // player
 
-Player::Player(std::string name, const Card& starter, Side starterSide, Symbol spirit)
+Player::Player(std::string name, const Card& starter, Side starterSide)
     : name(std::move(name)),
       board(starter, starterSide),
       secretOptions{},
       secretObjective(nullptr),
-      score(0),
-      spirit(spirit),
-      spiritUsed(false) {}
+      score(0) {}
 
 const std::string& Player::getName() const { return name; }
 
@@ -594,19 +540,6 @@ const Objective* Player::getSecretObjective() const { return secretObjective; }
 int Player::getScore() const { return score; }
 
 void Player::addScore(int points) { score += points; }
-
-Symbol Player::getSpirit() const { return spirit; }
-
-bool Player::hasSpirit() const { return spirit != Symbol::None && !spiritUsed; }
-
-void Player::spendSpirit() { spiritUsed = true; }
-
-void Player::empowerInHand(int index, Symbol symbol) {
-    if (index < 0 || index >= static_cast<int>(hand.size())) {
-        throw Exception("no card at hand position " + std::to_string(index));
-    }
-    hand[static_cast<std::size_t>(index)] = empower(*hand[static_cast<std::size_t>(index)], symbol);
-}
 
 void Player::print(std::ostream& out) const {
     out << name << ' ' << score << "pt hand[" << hand.size() << "] " << board;
@@ -684,15 +617,8 @@ Game GameBuilder::build() const {
     std::iota(order.begin(), order.end(), std::size_t{0});
     shuffleIndices(order, seed * 2246822519u + 1u);
 
-    // One spirit each, dealt from the seven symbol classes, so two players rarely
-    // hold the same one and the choice is worth thinking about.
-    std::vector<std::size_t> spirits(7);
-    std::iota(spirits.begin(), spirits.end(), std::size_t{1});
-    shuffleIndices(spirits, seed * 1103515245u + 7u);
-
     for (std::size_t i = 0; i < names.size(); ++i) {
-        game.players.emplace_back(names[i], *starters[i], Side::Front,
-                                  static_cast<Symbol>(spirits[i % spirits.size()]));
+        game.players.emplace_back(names[i], *starters[i], Side::Front);
     }
     for (Player& player : game.players) {
         for (int k = 0; k < 2; ++k) {
@@ -817,18 +743,6 @@ void Game::playCard(int playerIndex, int handIndex, Side side, Coordinate positi
     }
     player.takeFromHand(handIndex);
     turnState = TurnState::Draw;
-}
-
-bool Game::canUseSpirit(int playerIndex) const {
-    return players[static_cast<std::size_t>(playerIndex)].hasSpirit();
-}
-
-void Game::useSpirit(int playerIndex, int handIndex) {
-    if (playerIndex != getCurrentPlayerIndex()) throw Exception("it is not your turn");
-    Player& player = players[static_cast<std::size_t>(playerIndex)];
-    if (!player.hasSpirit()) throw Exception("this player has no spirit left");
-    player.empowerInHand(handIndex, player.getSpirit());
-    player.spendSpirit();
 }
 
 void Game::drawCard(int playerIndex, DrawSource source) {

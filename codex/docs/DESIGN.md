@@ -6,7 +6,7 @@
 
 ### 1.1 一个基类与四个子类
 
-五种牌共用正反两面、四个角、一个编号与一个点数，区别在界、成本与计分方式。抽象基类 `Card` 持有共有的三样，四个子类各自补上差异：`ResourceCard`、`StarterCard`、`GoldCard`、`SpiritCard`。
+五种牌共用正反两面、四个角、一个编号与一个点数，区别在界、成本与计分方式。抽象基类 `Card` 持有共有的三样，三个子类各自补上差异：`ResourceCard`、`StarterCard`、`GoldCard`。
 
 ```cpp
 class Card {                                    // 抽象基类
@@ -51,7 +51,7 @@ virtual int placeScore(int coveredCorners, const SymbolCounts& visibleAfter) con
 
 ### 1.4 三个纯虚与两个默认实现
 
-界、种类、永久符号对每个子类都不同，做成纯虚；支付与计分对大多数子类相同，做成带默认实现的虚函数。资源卡与起始卡不覆盖任何一个，金卡覆盖两个，精灵卡全部转发。
+界、种类、永久符号对每个子类都不同，做成纯虚；支付与计分对大多数子类相同，做成带默认实现的虚函数。资源卡与起始卡不覆盖任何一个，金卡覆盖两个。
 
 ```cpp
 // 纯虚：四个子类都必须回答，答案各不相同
@@ -73,34 +73,16 @@ Card(const Card&) = delete;
 Card& operator=(const Card&) = delete;
 ```
 
-### 1.6 装饰器：精灵卡
-
-精灵卡给一张已有的牌永久增加一个符号。为全部组合写子类需要 714 个类；在 `Card` 里加一个字段会让每张牌背一个空位，且牌不再是只读的。`SpiritCard` 持有被装饰的牌的引用，只改写 `getPermanent`。
-
-```cpp
-class SpiritCard : public Card {
-public:
-    SpiritCard(const Card& inner, Symbol spirit);
-    std::vector<Symbol> getPermanent(Side s) const override;   // inner 的符号 + spirit
-private:
-    const Card& inner;
-    Symbol spirit;
-};
-const Card* empower(const Card& card, Symbol spirit);   // 一卡一符一份，全进程共享
-```
-
-### 1.7 类图与多重性
+### 1.6 类图与多重性
 
 ```
-        Card  ──▷ ResourceCard / StarterCard / GoldCard / SpiritCard
-         ▲                              │
-         └──────── SpiritCard 装饰 1 个 Card
+        Card  ──▷ ResourceCard / StarterCard / GoldCard
 
 Board 1 ── *  PlacedCard * ── 1  Card     牌可被多局、多次引用，故为指针
 Game  1 ── 1..4 Player ;  Player 1 ── 1 Board
 ```
 
-### 1.8 新增一张牌
+### 1.7 新增一张牌
 
 加数据，不改类。牌表由 `tools/gen_data.py` 从 `assets/data.json` 生成，新增一张即多一条记录；只有出现"结构性差异"（新的计分方式、新的牌种）时才回到子类。
 
@@ -384,7 +366,7 @@ const Card* takeKingdom(Kingdom kingdom);   // 唯一的中间取牌，单人开
 
 ### 4.4 `Player` 的八个字段
 
-`Player` 是一个状态容器：名字、棋盘、手牌、秘密目标的两个候选与选定的一张、分数、精灵符号与是否已用。它没有一条规则判断，所有判断都在 `Game`。
+`Player` 是一个状态容器：名字、棋盘、手牌、秘密目标的两个候选与选定的一张、分数。它没有一条规则判断，所有判断都在 `Game`。
 
 ```cpp
 std::string name;
@@ -393,8 +375,6 @@ std::vector<const Card*> hand;
 std::vector<const Objective*> secretOptions;   // 两张候选
 const Objective* secretObjective;              // 选定的那张
 int score;
-Symbol spirit;      // 开局发的那个符号
-bool spiritUsed;    // 一局一次
 ```
 
 ### 4.5 手牌按序号取
@@ -432,18 +412,7 @@ private:
 };
 ```
 
-### 4.8 精灵挂在玩家上
-
-精灵是玩家的资源，不是牌的属性：`Player` 记一个符号与一个已用标记，`empowerInHand` 把某张手牌换成它的装饰版本。这样精灵不会跟着牌流进牌堆或对手手里。
-
-```cpp
-Symbol getSpirit() const;
-bool hasSpirit() const;                         // 一局一次
-void spendSpirit();
-void empowerInHand(int index, Symbol symbol);   // 换牌，不消耗精灵
-```
-
-### 4.9 类图与多重性
+### 4.8 类图与多重性
 
 实心菱形是组合，持有者销毁时被持有者一起销毁；空心菱形是聚合，`Card` 与 `Objective` 由 `CardLibrary` 持有，生命周期比 `Game` 长。
 
@@ -457,7 +426,7 @@ Player 1 ◆-- 2 const Objective*  候选，选定后其中一张作废
 Deck 1 ◆-- * const Card*         聚合
 ```
 
-### 4.10 扩展
+### 4.9 扩展
 
 新增一种持有物只动两处：`Player` 加字段，`Game` 在相应时机写入。新增一类持牌者不需要改 `Deck`，它只认 `const Card*`。
 
@@ -598,27 +567,18 @@ void Session::reanchor(const std::vector<Coordinate>& candidates) {
 }
 ```
 
-### 6.4 精灵选择是临时状态
+### 6.4 日志记录的是命令
 
-按 `s` 进入、`1`-`3` 指定手牌、再按 `s` 取消。这个模式只存在于一次按键序列里，用 `Session` 的一个布尔量表示，不进 `Game`，也不进日志之外的任何地方。
-
-```cpp
-bool choosingSpirit;   // 只在 observeKey 里读写
-```
-
-### 6.5 日志记录的是命令
-
-`Recorder` 逐条记下玩家做了什么，而不是记结果：`play`、`draw`、`choose`、`spirit`。重放时按同样顺序执行同样的命令，状态自然复现——这是命令模式的最小形态。
+`Recorder` 逐条记下玩家做了什么，而不是记结果：`play`、`draw`、`choose`。重放时按同样顺序执行同样的命令，状态自然复现——这是命令模式的最小形态。
 
 ```text
 seed 12345
 choose 0
 play 0 1 F 2 4
-spirit 0 0
 draw 0 5
 ```
 
-### 6.6 重放靠命令不靠快照
+### 6.5 重放靠命令不靠快照
 
 `applyActions` 读日志、逐条调用 `Game` 的公开接口。它不复制任何状态，也不做决策，所以重放既是验证手段（末帧一致即正确），也是联机时可以直接复用的协议。
 
@@ -626,7 +586,7 @@ draw 0 5
 std::string applyActions(Game& game, const std::vector<std::string>& lines);
 ```
 
-### 6.7 提示用的估值
+### 6.6 提示用的估值
 
 `recommend.hpp` 用 `Game` 的公开接口给每一个候选落子打分：`recommendAll` 列出所有候选与分数，`recommend` 取最高分，`drawScores` 给六个抽牌来源打分，`threatOf` 看对手拿了什么。权重集中在 `Weights` 三个系数里，改一处即可调整风格。
 
@@ -636,7 +596,7 @@ std::vector<ScoredMove> recommendAll(const Game& game, int playerIndex, const We
 std::array<double, 6> drawScores(const Game& game, int playerIndex);
 ```
 
-### 6.8 `CardLibrary` 是唯一的单例
+### 6.7 `CardLibrary` 是唯一的单例
 
 整份牌表与目标表在进程内只构造一次，由 `CardLibrary` 持有并发放。它是装配层的类，`model` 不知道它；`GameBuilder` 收的是牌表引用，所以测试可以塞自己的小牌组。
 
@@ -645,7 +605,7 @@ static CardLibrary& getInstance();
 const std::vector<std::unique_ptr<Card>>& getCards() const;
 ```
 
-### 6.9 类图与多重性
+### 6.8 类图与多重性
 
 `Session` 与 `Recorder` 都依赖 `Game` 而不持有它（引用传参），因此换一局游戏不需要重建界面状态；`CardLibrary` 独立于 `Game`，生命周期最长。
 
@@ -656,7 +616,7 @@ CardLibrary 1 o--- * Card
 CardLibrary 1 o--- 16 Objective
 ```
 
-### 6.10 扩展
+### 6.9 扩展
 
 新增一个按键只改对应阶段的表；新增一种日志行只改 `Recorder` 的写与 `applyActions` 的读，两处对称；新增一份牌表只改装配层。
 
@@ -777,7 +737,6 @@ Terminal 1 *--- 1 Canvas
 ```text
 工厂方法  GameBuilder 的两种配方
 建造者    发牌顺序这一条协议
-装饰器    精灵卡：转发一切，只加一个符号
 适配器    Session::handleKey 与 Terminal::readKey
 命令      Recorder 的行与 applyActions
 备忘录    Game 的成员级拷贝
@@ -808,7 +767,8 @@ enum class Symbol : std::int8_t { Hidden = -1, None = 0, /* ... */ Herb = 8 };
 `Card` 加一个子类，实现三个纯虚；若要参与支付或计分，再覆盖 `canPay`/`placeScore`。`Board`、`Game`、`Session` 都不需要改，它们只认 `const Card*` 和基类接口。
 
 ```cpp
-class SpiritCard : public Card {   // 已有的例子：只改 getPermanent
+class StarterCard : public Card {   // 最小的子类：一个界、一组永久符号
+    std::optional<Kingdom> getKingdom() const override;
     std::vector<Symbol> getPermanent(Side s) const override;
 };
 ```
