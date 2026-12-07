@@ -41,7 +41,9 @@ Symbol Card::getCorner(Side s, CornerPosition p) const {
 
 bool Card::canPay(const SymbolCounts&) const { return true; }
 
-int Card::placeScore(int, const SymbolCounts&) const { return 0; }
+// A card placed face up is worth what its banner prints; twelve resource cards
+// carry 1, the rest carry 0, and gold cards override this to add their own rule.
+int Card::placeScore(int, const SymbolCounts&) const { return points; }
 
 void Card::print(std::ostream& out) const {
     out << '#' << id << ' ' << kKindNames[static_cast<std::size_t>(getKind())];

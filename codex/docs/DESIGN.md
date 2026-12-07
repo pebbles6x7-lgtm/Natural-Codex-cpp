@@ -46,7 +46,7 @@ Symbol getCorner(Side s, CornerPosition p) const;
 
 // 算法钩子：由子类决定行为，基类给默认实现
 virtual bool canPay(const SymbolCounts& visibleBefore) const;               // 默认 true
-virtual int placeScore(int coveredCorners, const SymbolCounts& visibleAfter) const;   // 默认 0
+virtual int placeScore(int coveredCorners, const SymbolCounts& visibleAfter) const;   // 默认牌面点数
 ```
 
 ### 1.4 三个纯虚与两个默认实现
@@ -59,9 +59,9 @@ virtual CardKind getKind() const = 0;
 virtual std::optional<Kingdom> getKingdom() const = 0;
 virtual std::vector<Symbol> getPermanent(Side s) const = 0;
 
-// 带默认实现：只有金卡改写
+// 带默认实现：金卡改写计分
 bool Card::canPay(const SymbolCounts&) const { return true; }
-int Card::placeScore(int, const SymbolCounts&) const { return 0; }
+int Card::placeScore(int, const SymbolCounts&) const { return points; }
 ```
 
 ### 1.5 牌不可拷贝

@@ -161,7 +161,7 @@ virtual std::optional<Kingdom> getKingdom() const = 0;   // 起始卡没有界
 virtual std::vector<Symbol> getPermanent(Side s) const = 0;
 
 virtual bool canPay(const SymbolCounts& visibleBefore) const;                  // 默认 true
-virtual int placeScore(int coveredCorners, const SymbolCounts& visibleAfter) const; // 默认加点数
+virtual int placeScore(int coveredCorners, const SymbolCounts& visibleAfter) const; // 默认牌面点数
 
 virtual void print(std::ostream& out) const;
 ```

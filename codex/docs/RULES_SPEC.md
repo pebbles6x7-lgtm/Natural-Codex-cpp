@@ -216,6 +216,9 @@ For each kingdom, the 10 gold cards are:
 | fixed 3 points | 3 | 3 | 3 own |
 | fixed 5 points | 1 | 5 | 5 own |
 
+Resource cards score the number printed in their banner: twelve of the forty print 1,
+the rest print nothing and score 0. A card played face down always scores 0.
+
 ---
 
 ## 6. Immediate scoring (gold cards)
