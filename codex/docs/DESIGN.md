@@ -662,16 +662,14 @@ private:
     std::vector<Color> colors;
 ```
 
-### 7.4 面板上的目标进度
+### 7.4 面板上的目标得分
 
-侧栏里每张目标卡的右侧有一条四格进度条，数值来自 `objectiveProgress`：已经结算的分加上"还差一张"的信用，再除以该卡的点数。四格等于四分之一，足够分辨"还没开始"和"快成了"，又不与卡名争宽度。
+侧栏里每张目标卡的右侧写 `已得/满分`，例如 `2/3`：一个数读完，不需要图例，也不与卡名争宽度。已得分来自 `scoreObjective`，与终局结算用的是同一个函数。
 
 ```cpp
-const double ratio = objectiveProgress(game, index, *objective) / objective->getPoints();
-const int filled = static_cast<int>(ratio * 4.0 + 0.5);
-std::string bar;
-for (int cell = 0; cell < 4; ++cell) bar += cell < filled ? "\u2588" : "\u2591";
-canvas.put(column + 21, row, bar, filled == 4 ? Color::Yellow : Color::Gray);
+const int settled = scoreObjective(*objective, player.getBoard());
+canvas.put(column + 22, row, std::to_string(settled) + "/" + std::to_string(full),
+           settled >= full ? Color::Yellow : Color::Gray);
 ```
 
 ### 7.5 只重画变化的格
@@ -706,12 +704,12 @@ main 1 *--- 1 Terminal
 
 ### 7.8 面板上的符号计数
 
-玩家拥有的符号就是棋盘上仍可见的符号：`Board::visible` 在落子时加上新牌露出的角、减去被压住的邻居角，面板每次重画直接读它，因此落子后的下一帧自然是新数，不需要缓存也不需要回合钩子。
+玩家拥有的符号就是棋盘上仍可见的符号：`Board::visible` 在落子时加上新牌露出的角、减去被压住的邻居角，面板每次重画直接读它，因此落子后的下一帧自然是新数，不需要缓存也不需要回合钩子。每组占四格——图标、空、数字、空，因为终端里一个图标通常占两格，数字压在它尾巴上字就没了。
 
 ```cpp
 const SymbolCounts& owned = player.getBoard().getVisibleSymbols();
 canvas.put(cell, row, symbolIcon(symbol), symbolColor(symbol));
-canvas.put(cell + 1, row, std::to_string(owned.getCount(symbol)), Color::White);
+canvas.put(cell + 2, row, std::to_string(owned.getCount(symbol)), Color::White);
 ```
 
 ### 7.9 三个非对局画面
