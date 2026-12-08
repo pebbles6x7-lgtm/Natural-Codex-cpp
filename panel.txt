@@ -1,0 +1,26 @@
+ 1|                                        
+ 2|               ┌───────────────────┐    
+ 3|               │res animal 0pt     │    
+ 4|               │                   │    
+ 5|               │                   │    
+ 6|               └───────────────────┘    
+ 7|                                        
+ 8|               Alice                    
+ 9|               0pt                      
+10|               deck 34 / 36             
+11|               observe                  
+12|               symbols                  
+13|               🍄0 🌿1 🦋0 🐛2              
+14|               🖋0 🧪0 📜0                 
+15|               objectives               
+16|               ██ Diagonal Green!   ░░░░
+17|               ██ Animal Collector! ░░░░
+18|               ██ Diagonal Purple!  ░░░░
+19|█                                       
+20|   █                                    
+21|█  🖋                                    
+23|                                        
+24|                                        
+25|                                        
+26|                                        
+27|                                        

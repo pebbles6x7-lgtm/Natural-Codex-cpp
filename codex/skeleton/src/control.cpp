@@ -170,8 +170,9 @@ std::string Session::observeKey(char key, Game& game) {
 }
 
 std::string Session::startPlacement(Game& game, int index) {
-    handIndex = index;
     const Player& player = game.getPlayers()[static_cast<std::size_t>(playerIndex)];
+    if (index < 0 || index >= player.getHandSize()) return "that hand slot is empty";
+    handIndex = index;
     const Card* card = player.getHandCard(handIndex);
     if (side == Side::Front && !card->canPay(player.getBoard().getVisibleSymbols())) {
         return "you cannot pay for this card, press r to play it face down";
@@ -223,6 +224,10 @@ void Session::reanchor(const std::vector<Coordinate>& candidates) {
 }
 
 std::string Session::drawKey(char key, Game& game, Recorder& recorder) {
+    if (key >= '1' && key <= '6') {
+        sourceIndex = key - '1';
+        return {};
+    }
     if (key == 'L' || key == 'U') {
         sourceIndex = (sourceIndex + kDrawSources - 1) % kDrawSources;
         return {};

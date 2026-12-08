@@ -1,0 +1,18 @@
+┌──────────────────────────────────────────────────────────────────────┐
+│                                                                      │
+│  C O D E X   N A T U R A L I S                                       │
+│                                                                      │
+│  CHOOSE A GAME                                                       │
+│  -----------------------------------------------------------------   │
+│                                                                      │
+│  [1]  Solo expedition        Play against Tybor                      │
+│                                                                      │
+│  [2-4]  Pass and play        Share this keyboard                     │
+│                                                                      │
+│  [H]  Host a LAN room        2-4 players on the same network         │
+│                                                                      │
+│  [J]  Join a LAN room        Connect by IPv4 address and port        │
+│                                                                      │
+│  [?]  Help      [Q]  Quit                                            │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘

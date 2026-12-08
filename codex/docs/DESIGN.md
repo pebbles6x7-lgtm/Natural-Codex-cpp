@@ -704,7 +704,28 @@ main 1 *--- 1 Canvas
 main 1 *--- 1 Terminal
 ```
 
-### 7.8 扩展
+### 7.8 面板上的符号计数
+
+玩家拥有的符号就是棋盘上仍可见的符号：`Board::visible` 在落子时加上新牌露出的角、减去被压住的邻居角，面板每次重画直接读它，因此落子后的下一帧自然是新数，不需要缓存也不需要回合钩子。
+
+```cpp
+const SymbolCounts& owned = player.getBoard().getVisibleSymbols();
+canvas.put(cell, row, symbolIcon(symbol), symbolColor(symbol));
+canvas.put(cell + 1, row, std::to_string(owned.getCount(symbol)), Color::White);
+```
+
+### 7.9 三个非对局画面
+
+开局、换人和等待各有一帧，与对局帧共用同一个 `Canvas`：`renderMenu` 画主菜单，`renderHandoff` 提示把键盘交给下一位，`renderWaiting` 在对局尚未开始时说明在等谁。三帧都用 `setClip` 限定在框内，越界字符不落到框外。
+
+```cpp
+void renderMenu(Canvas& canvas, bool help = false);
+void renderHandoff(const std::string& name, Canvas& canvas);
+void renderWaiting(const Game& game, int activeSeat, Canvas& canvas);
+std::string_view phaseControls(const Game& game, const Session& session);
+```
+
+### 7.10 扩展
 
 新增一块界面区域只改 `Layout` 的构造；换配色只改 `Color` 与 `ansiColor`；换终端库只需重写 `Terminal` 三个方法，`render` 与 `Canvas` 不动。
 

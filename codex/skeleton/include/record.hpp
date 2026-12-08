@@ -13,7 +13,7 @@ namespace codex {
 
 class Recorder {
 public:
-    explicit Recorder(std::uint32_t seed);
+    explicit Recorder(std::uint32_t seed, std::vector<std::string> players = {});
 
     void recordPlay(int player, int handIndex, Side side, Coordinate position);
     void recordDraw(int player, DrawSource source);
@@ -25,12 +25,13 @@ public:
 
 private:
     std::uint32_t seed;
+    std::vector<std::string> players;
     std::vector<std::string> lines;
 };
 
 // False when the file cannot be read.
 bool loadActions(const std::string& path, std::uint32_t& seed,
-                 std::vector<std::string>& lines);
+                 std::vector<std::string>& lines, std::vector<std::string>* players = nullptr);
 
 // Applies every action in order. Empty string on success, otherwise the message
 // of the first action that failed.

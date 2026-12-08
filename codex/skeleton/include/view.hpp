@@ -65,6 +65,8 @@ public:
     void resize(int columns, int rows);
 
     void clear();
+    void setClip(const Rect& area);
+    void resetClip();
     void put(int column, int row, std::string_view text, Color color = Color::Default);
 
 
@@ -75,11 +77,16 @@ public:
 private:
     int columns;
     int rows;
+    Rect clip;
     std::vector<char32_t> chars;
     std::vector<Color> colors;
 };
 
 void render(const Game& game, const Session& session, Canvas& canvas);
+void renderMenu(Canvas& canvas, bool help = false);
+void renderWaiting(const Game& game, int activeSeat, Canvas& canvas);
+void renderHandoff(const std::string& name, Canvas& canvas);
+std::string_view phaseControls(const Game& game, const Session& session);
 
 class Terminal {
 public:
@@ -90,6 +97,7 @@ public:
 
     int getColumns() const;
     int getRows() const;
+    bool isInteractive() const;
 
     // Arrow keys are reported as U, D, L and R.
     char readKey();

@@ -227,7 +227,8 @@ struct Origin {
     int minY = 0;
 };
 
-Origin boardOrigin(const Rect& area, const Game& game, const Session& session) {
+Origin boardOrigin(const Rect& area, const Game& game, const Session& session,
+                   const Card* focused) {
     const Player& player =
         game.getPlayers()[static_cast<std::size_t>(session.getPlayerIndex())];
     const std::vector<PlacedCard>& cards = player.getBoard().getCards();
@@ -236,13 +237,16 @@ Origin boardOrigin(const Rect& area, const Game& game, const Session& session) {
     int maxX = 0;
     int minY = 0;
     int maxY = 0;
+    Coordinate follow = cards.empty() ? Coordinate(0, 0) : cards.back().getPosition();
     for (const PlacedCard& placed : cards) {
         minX = std::min(minX, placed.getPosition().getX());
         maxX = std::max(maxX, placed.getPosition().getX());
         minY = std::min(minY, placed.getPosition().getY());
         maxY = std::max(maxY, placed.getPosition().getY());
+        if (placed.getCard() == focused) follow = placed.getPosition();
     }
     if (session.getPhase() == Phase::Place) {
+        follow = session.getCursor();
         minX = std::min(minX, session.getCursor().getX());
         maxX = std::max(maxX, session.getCursor().getX());
         minY = std::min(minY, session.getCursor().getY());
@@ -251,9 +255,15 @@ Origin boardOrigin(const Rect& area, const Game& game, const Session& session) {
 
     const int spanX = (maxX - minX) * kPitchX + kCardWidth;
     const int spanY = (maxY - minY) * kPitchY + kCardHeight;
+    const int focusX = (follow.getX() - minX) * kPitchX + kCardWidth / 2;
+    const int focusY = (follow.getY() - minY) * kPitchY + kCardHeight / 2;
     Origin origin;
-    origin.column = area.getColumn() + std::max(0, (area.getWidth() - spanX) / 2);
-    origin.row = area.getRow() + std::max(0, (area.getHeight() - spanY) / 2);
+    origin.column = area.getColumn() + (spanX <= area.getWidth()
+        ? (area.getWidth() - spanX) / 2
+        : -std::clamp(focusX - area.getWidth() / 2, 0, spanX - area.getWidth()));
+    origin.row = area.getRow() + (spanY <= area.getHeight()
+        ? (area.getHeight() - spanY) / 2
+        : -std::clamp(focusY - area.getHeight() / 2, 0, spanY - area.getHeight()));
     origin.minX = minX;
     origin.minY = minY;
     return origin;
@@ -272,7 +282,9 @@ void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session
     const Player& player =
         game.getPlayers()[static_cast<std::size_t>(session.getPlayerIndex())];
     const Board& board = player.getBoard();
-    const Origin origin = boardOrigin(area, game, session);
+    const Card* focused = session.getFocusedCard(game);
+    const Origin origin = boardOrigin(area, game, session, focused);
+    canvas.setClip(area);
 
     for (Coordinate c : board.getFrontier()) {
         canvas.put(boardColumn(origin, c) + kValueColumn, boardRow(origin, c) + kMiddleRow,
@@ -281,7 +293,6 @@ void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session
 
     // The frame is drawn first and tight: the cards above it cover whatever it
     // would have cut into, so a neighbour never loses a cell to the selection.
-    const Card* focused = session.getFocusedCard(game);
     if (session.getPhase() == Phase::Observe) {
         for (const PlacedCard& placed : board.getCards()) {
             if (placed.getCard() != focused) continue;
@@ -316,6 +327,7 @@ void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session
             canvas.put(column + kBarFirst + 2, row + kMiddleRow, "]", Color::White);
         }
     }
+    canvas.resetClip();
 }
 
 // The centre slot the player is drawing from, or -1 outside the draw phase.
@@ -408,6 +420,24 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
                                                             : "observe";
     canvas.put(column, row + 3, phase, Color::Cyan);
     row += 4;
+
+    // What the player owns right now: the symbols still uncovered on the board. It is
+    // read from the board instead of being accumulated, so placing a card or covering a
+    // corner shows up in the frame drawn after the move.
+    canvas.put(column, row, "symbols", Color::Gray);
+    ++row;
+    const SymbolCounts& owned = player.getBoard().getVisibleSymbols();
+    for (int start = 1; start <= 5; start += 4) {
+        const int last = start == 1 ? 4 : 7;
+        int cell = column;
+        for (int index = start; index <= last; ++index) {
+            const Symbol symbol = static_cast<Symbol>(index);
+            canvas.put(cell, row, symbolIcon(symbol), symbolColor(symbol));
+            canvas.put(cell + 1, row, std::to_string(owned.getCount(symbol)), Color::White);
+            cell += 3;
+        }
+        ++row;
+    }
     if (const SoloOpponent* solo = game.getSoloOpponent()) {
         canvas.put(column, row, "tybor " + std::to_string(solo->getScore()) + "pt",
                    Color::White);
@@ -480,7 +510,7 @@ void drawChoice(Canvas& canvas, const Layout& layout, const Game& game) {
 
 // Final scores, the opponent included.
 void drawResult(Canvas& canvas, const Layout& layout, const Game& game) {
-    int row = drawOverlayTitle(canvas, layout, "Q: quit", "game over");
+    int row = drawOverlayTitle(canvas, layout, "CODEX NATURALIS / RESULTS", "Final scores");
 
     for (const Player& player : game.getPlayers()) {
         canvas.put(0, row, player.getName(), Color::White);
@@ -493,12 +523,14 @@ void drawResult(Canvas& canvas, const Layout& layout, const Game& game) {
         ++row;
     }
 
+    const auto names = game.getWinners();
     std::string winners;
-    for (const std::string& name : game.getWinners()) {
+    for (const std::string& name : names) {
         winners += ' ';
         winners += name;
     }
-    canvas.put(0, row + 1, "winner:" + winners, Color::Cyan);
+    const char* caption = names.size() == 1 ? "Winner:" : "Shared win:";
+    canvas.put(0, row + 1, caption + winners, Color::Cyan);
 }
 
 }   // namespace
@@ -544,6 +576,7 @@ int Layout::getSlotColumn(int index) const {
 Canvas::Canvas(int columns, int rows)
     : columns(columns),
       rows(rows),
+      clip(0, 0, columns, rows),
       chars(static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows), U' '),
       colors(chars.size(), Color::Default) {}
 
@@ -555,6 +588,7 @@ void Canvas::resize(int newColumns, int newRows) {
     if (newColumns == columns && newRows == rows) return;
     columns = newColumns;
     rows = newRows;
+    resetClip();
     chars.assign(static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows), U' ');
     colors.assign(chars.size(), Color::Default);
 }
@@ -564,8 +598,13 @@ void Canvas::clear() {
     std::fill(colors.begin(), colors.end(), Color::Default);
 }
 
+void Canvas::setClip(const Rect& area) { clip = area; }
+
+void Canvas::resetClip() { clip = Rect(0, 0, columns, rows); }
+
 void Canvas::put(int column, int row, std::string_view text, Color color) {
-    if (row < 0 || row >= rows) return;
+    if (row < 0 || row >= rows || row < clip.getRow() ||
+        row >= clip.getRow() + clip.getHeight()) return;
 
     int c = column;
     for (std::size_t i = 0; i < text.size();) {
@@ -587,7 +626,8 @@ void Canvas::put(int column, int row, std::string_view text, Color color) {
         }
         i += length;
 
-        if (c >= 0 && c < columns) {
+        if (c >= 0 && c < columns && c >= clip.getColumn() &&
+            c < clip.getColumn() + clip.getWidth()) {
             const std::size_t index = static_cast<std::size_t>(row) * columns + c;
             chars[index] = code;
             colors[index] = color;
@@ -676,7 +716,20 @@ int Terminal::getRows() const {
 #endif
 }
 
+bool Terminal::isInteractive() const {
+#ifdef _WIN32
+    DWORD mode = 0;
+    return GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode) != 0;
+#else
+    return isatty(STDIN_FILENO) != 0;
+#endif
+}
+
 char Terminal::readKey() {
+    if (!isInteractive()) {
+        const int key = std::cin.get();
+        return key == EOF ? 0 : key == 'q' ? 'Q' : static_cast<char>(key);
+    }
 #ifdef _WIN32
     const int key = _getch();
     if (key == 0 || key == 224) {
@@ -688,11 +741,24 @@ char Terminal::readKey() {
             default: return 0;
         }
     }
-    return static_cast<char>(key);
+    return key == 'q' ? 'Q' : static_cast<char>(key);
 #else
+    struct RawInput {
+        termios original{};
+        bool changed = false;
+        RawInput() {
+            if (tcgetattr(STDIN_FILENO, &original) != 0) return;
+            termios settings = original;
+            settings.c_lflag &= static_cast<tcflag_t>(~(ICANON | ECHO));
+            settings.c_cc[VMIN] = 1;
+            settings.c_cc[VTIME] = 0;
+            changed = tcsetattr(STDIN_FILENO, TCSANOW, &settings) == 0;
+        }
+        ~RawInput() { if (changed) tcsetattr(STDIN_FILENO, TCSANOW, &original); }
+    } raw;
     char key = 0;
     if (::read(STDIN_FILENO, &key, 1) != 1) return 0;
-    if (key != '\x1b') return key;
+    if (key != '\x1b') return key == 'q' ? 'Q' : key;
     char rest[2] = {0, 0};
     if (::read(STDIN_FILENO, &rest[0], 1) != 1 || rest[0] != '[') return '\x1b';
     if (::read(STDIN_FILENO, &rest[1], 1) != 1) return '\x1b';
@@ -719,6 +785,71 @@ void Terminal::draw(const Canvas& canvas) {
 void Terminal::restore() { std::cout << "\x1b[0m" << std::flush; }
 
 // renderer
+
+void renderMenu(Canvas& canvas, bool help) {
+    canvas.clear();
+    drawBox(canvas, 0, 0, 72, 18, Color::Green);
+    canvas.put(3, 2, "C O D E X   N A T U R A L I S", Color::Yellow);
+    canvas.put(3, 4, help ? "HOW TO PLAY" : "CHOOSE A GAME", Color::Green);
+    canvas.put(3, 5, std::string(65, '-'), Color::Gray);
+    if (help) {
+        canvas.put(3, 7, "1/2   Choose one secret objective at the start.", Color::White);
+        canvas.put(3, 8, "1-3   Select a card. Press r to flip it.", Color::White);
+        canvas.put(3, 9, "Arrows move the cursor. Space confirms placement or draw.", Color::White);
+        canvas.put(3, 10, "h toggles hints. w cancels placement. Q leaves a match.", Color::White);
+        canvas.put(3, 12, "LAN: host shares their IPv4 address and TCP port.", Color::Cyan);
+        canvas.put(3, 13, "Open another terminal and join via 127.0.0.1 for a demo.", Color::Cyan);
+        canvas.put(3, 15, "Enter  Return to menu", Color::Yellow);
+        return;
+    }
+    canvas.put(3, 7, "[1]  Solo expedition", Color::White);
+    canvas.put(31, 7, "Play against Tybor", Color::Gray);
+    canvas.put(3, 9, "[2-4]  Pass and play", Color::White);
+    canvas.put(31, 9, "Share this keyboard", Color::Gray);
+    canvas.put(3, 11, "[H]  Host a LAN room", Color::Cyan);
+    canvas.put(31, 11, "2-4 players on the same network", Color::Gray);
+    canvas.put(3, 13, "[J]  Join a LAN room", Color::Cyan);
+    canvas.put(31, 13, "Connect by IPv4 address and port", Color::Gray);
+    canvas.put(3, 15, "[?]  Help      [Q]  Quit", Color::Yellow);
+}
+
+void renderHandoff(const std::string& name, Canvas& canvas) {
+    canvas.clear();
+    drawBox(canvas, 3, 4, 66, 12, Color::Yellow);
+    canvas.put(6, 6, "PASS AND PLAY / HANDOVER", Color::Yellow);
+    canvas.put(6, 8, "Pass the keyboard to " + name + '.', Color::White);
+    canvas.put(6, 11, "Enter or Space    Reveal your private view", Color::Cyan);
+    canvas.put(6, 13, "Q                 Quit", Color::Gray);
+}
+
+void renderWaiting(const Game& game, int activeSeat, Canvas& canvas) {
+    canvas.clear();
+    drawBox(canvas, 3, 3, 69, 19, Color::Green);
+    canvas.put(6, 5, "CODEX NATURALIS / LAN ROOM", Color::Green);
+    const auto& players = game.getPlayers();
+    const std::string& name = players[static_cast<std::size_t>(activeSeat)].getName();
+    canvas.put(6, 7, "WAITING FOR " + name, Color::Yellow);
+    canvas.put(6, 9, game.getSecretChooser() >= 0 ? "Choosing a secret objective"
+               : "Turn " + std::to_string(game.getTurnIndex() + 1), Color::Gray);
+    for (std::size_t seat = 0; seat < players.size(); ++seat) {
+        const auto& player = players[seat];
+        const int row = 12 + static_cast<int>(seat);
+        canvas.put(6, row, player.getName(), Color::White);
+        canvas.put(32, row, std::to_string(player.getScore()) + " pt", Color::Cyan);
+    }
+    canvas.put(6, 19, "Your private view opens automatically when it is your turn.", Color::Gray);
+}
+
+std::string_view phaseControls(const Game& game, const Session& session) {
+    if (game.isFinished()) return "Q exit results";
+    if (game.getSecretChooser() >= 0) return "1 or 2 choose your secret objective   Q quit";
+    switch (session.getPhase()) {
+        case Phase::Observe: return "Arrows inspect   1-3 select   r flip   h hint   Q quit";
+        case Phase::Place: return "Arrows move   Space place   r flip   w cancel   Q quit";
+        case Phase::Draw: return "1-6 or arrows select a source   Space draw   Q quit";
+    }
+    return {};
+}
 
 void render(const Game& game, const Session& session, Canvas& canvas) {
     canvas.clear();
@@ -750,8 +881,10 @@ void render(const Game& game, const Session& session, Canvas& canvas) {
                                ? -1
                                : static_cast<int>(hint.source);
 
-    canvas.put(0, 0, "arrows: move  1-3: play  r: flip  space: confirm  h: hint  Q: quit",
-               Color::Gray);
+    const char* phase = session.getPhase() == Phase::Place ? "PLACE"
+        : session.getPhase() == Phase::Draw ? "DRAW" : "OBSERVE";
+    canvas.put(0, 0, "CODEX NATURALIS  /  Turn " + std::to_string(game.getTurnIndex() + 1)
+               + "  /  " + player.getName() + "  /  " + phase, Color::Cyan);
     drawBoard(canvas, layout.getBoard(), game, session, hint);
     drawRow(canvas, layout, layout.getCentre(), "centre", game.getCentre().data(), 4,
             activeSource(session), Side::Front, focused,

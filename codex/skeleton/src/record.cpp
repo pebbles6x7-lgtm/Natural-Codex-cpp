@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 namespace codex {
 
@@ -11,7 +12,8 @@ std::string sideLetter(Side side) { return side == Side::Front ? "F" : "B"; }
 
 }   // namespace
 
-Recorder::Recorder(std::uint32_t seed) : seed(seed) {}
+Recorder::Recorder(std::uint32_t seed, std::vector<std::string> players)
+    : seed(seed), players(std::move(players)) {}
 
 void Recorder::recordPlay(int player, int handIndex, Side side, Coordinate position) {
     std::ostringstream line;
@@ -37,23 +39,29 @@ bool Recorder::save(const std::string& path) const {
     if (!out) return false;
 
     out << "seed " << seed << '\n';
+    for (const auto& player : players) out << "player " << player << '\n';
     for (const std::string& line : lines) {
         out << line << '\n';
     }
-    return true;
+    return static_cast<bool>(out);
 }
 
 bool loadActions(const std::string& path, std::uint32_t& seed,
-                 std::vector<std::string>& lines) {
+                 std::vector<std::string>& lines, std::vector<std::string>* players) {
     std::ifstream in(path);
     if (!in) return false;
 
     lines.clear();
+    if (players != nullptr) players->clear();
     std::string line;
     while (std::getline(in, line)) {
         if (line.empty()) continue;
         if (line.rfind("seed ", 0) == 0) {
             seed = static_cast<std::uint32_t>(std::stoul(line.substr(5)));
+            continue;
+        }
+        if (line.rfind("player ", 0) == 0) {
+            if (players != nullptr) players->push_back(line.substr(7));
             continue;
         }
         lines.push_back(line);
