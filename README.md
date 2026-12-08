@@ -38,3 +38,16 @@ never depend on the terminal front end.
 Playable end to end: placement, coverage, objectives, the solo automa, secret objective
 choice, scoring and the end-of-game screen. Not done yet: a hot-seat screen for the later
 players, a GUI, and solo difficulty levels. `codex/docs/ROADMAP.md` has the reasoning.
+
+## Modes
+
+```
+codex.exe            start menu: solo, 2-4 pass and play, LAN host, LAN join
+codex.exe solo       straight into a solo game against Tybor
+codex.exe multi N    pass and play with N seats
+codex.exe host N IP  host a LAN room
+codex.exe join IP    join a LAN room
+codex.exe dump       play one game with a fixed policy and write replay.txt
+codex.exe replay     rebuild the game from replay.txt
+codex.exe frame      render one frame to stdout, for screenshots and layout checks
+```

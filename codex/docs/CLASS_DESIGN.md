@@ -486,7 +486,7 @@ switch (phase)
 ```cpp
 class Recorder {
 public:
-    explicit Recorder(std::uint32_t seed);
+    explicit Recorder(std::uint32_t seed, std::vector<std::string> players = {});
     void recordPlay(int player, int handIndex, Side side, Coordinate position);
     void recordDraw(int player, DrawSource source);
     void recordChoice(int optionIndex);
@@ -622,7 +622,6 @@ private:
 验证方式：`bin\codex.exe replay` 重建整局并给出赢家；`bin\codex.exe frame` 渲染一帧，
 用于比对版面与截图；重放的动作条数与日志行数一致，末帧与当场画面一致。
 
-不在本版本范围内：局域网联机、图形界面、单人难度档位。三者都留在接口上——`Recorder` 的行格式
-可以直接作为联机协议，`render` 只写 `Canvas` 缓冲，换界面不需要改动规则层。
+保留的扩展点：图形界面与单人难度档位。`render` 只写 `Canvas` 缓冲，换界面不需要改动规则层。
 
 暂用固定输出守住回归：`replay` 的赢家、`frame` 的末帧、重放的动作条数。
