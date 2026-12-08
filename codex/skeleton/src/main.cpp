@@ -32,22 +32,6 @@ codex::GameBuilder builderFor(std::uint32_t seed) {
     return codex::GameBuilder(library.getCards(), library.getObjectives(), seed);
 }
 
-int runGlyphs() {
-    struct Entry {
-        const char* glyph;
-        const char* name;
-    };
-    const Entry icons[] = {
-        {"\U0001F344", "fungi mushroom"}, {"\U0001F33F", "plant herb"},
-        {"\U0001F98B", "animal butterfly"}, {"\U0001F41B", "insect bug"},
-        {"\U0001F58B", "feather pen"},      {"\U0001F9EA", "potion tube"},
-        {"\U0001F4DC", "scroll"},
-    };
-    for (const Entry& entry : icons) {
-        std::cout << '[' << entry.glyph << "] " << entry.name << '\n';
-    }
-    return 0;
-}
 
 // Plays a whole game through the input layer, saves the log and prints the last
 // frame. The policy is flat, but every key still goes through Session, so this
@@ -364,8 +348,7 @@ int runMain(int argc, char* argv[]) {
     try {
         const std::string_view mode = argc > 1 ? argv[1] : "";
         if (mode.empty()) return runMenu();
-        if (mode == "glyphs") return runGlyphs();
-        if (mode == "dump") return runDump();
+            if (mode == "dump") return runDump();
         if (mode == "replay") return runReplay();
         if (mode == "frame") return runFrame(argc > 2 && std::string_view(argv[2]) == "menu");
         if (mode == "solo") return runLocal({"player"});
@@ -383,7 +366,7 @@ int runMain(int argc, char* argv[]) {
             return codex::joinLan(argv[2], toPort(argc == 5 ? argv[4] : ""), argv[3]);
         }
         std::cerr << "Usage: codex [solo|multi [SEATS]|host SEATS NAME [PORT]|join IPv4 NAME [PORT]"
-                     "|dump|replay|frame [menu]|glyphs]\n";
+                     "|dump|replay|frame [menu]\n";
         return 1;
     } catch (const std::exception& error) {
         std::cerr << "Codex Naturalis: " << error.what() << '\n';
