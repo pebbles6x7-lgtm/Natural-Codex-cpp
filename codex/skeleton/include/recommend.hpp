@@ -46,12 +46,6 @@ std::vector<ScoredMove> recommendAll(const Game& game, int playerIndex,
 // One entry per centre slot; an empty slot scores zero.
 std::array<double, 4> threatOf(const Game& game, int playerIndex);
 
-// How far a player has built one objective, in points: what it already scores plus
-// the credit for patterns that are one card short. This is the number the strategy
-// uses to prefer finishing what is nearly done, exposed so the network can see the
-// progress it otherwise has to guess.
-double objectiveProgress(const Game& game, int playerIndex, const Objective& objective,
-                         const Weights& weights = Weights{});
 
 // The secret objective a player should keep out of the two they were dealt.
 int chooseSecret(const Game& game, int playerIndex);

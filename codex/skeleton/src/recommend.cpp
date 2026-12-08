@@ -249,12 +249,6 @@ std::array<double, 4> threatOf(const Game& game, int playerIndex) {
     return scores;
 }
 
-double objectiveProgress(const Game& game, int playerIndex, const Objective& objective,
-                         const Weights& weights) {
-    const Player& player = game.getPlayers()[static_cast<std::size_t>(playerIndex)];
-    return partialOf(objective, player.getBoard(), weights);
-}
-
 int chooseSecret(const Game& game, int playerIndex) {
     const std::vector<const Objective*>& options =
         game.getPlayers()[static_cast<std::size_t>(playerIndex)].getSecretOptions();

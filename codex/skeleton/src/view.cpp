@@ -142,8 +142,10 @@ const char* kindName(CardKind kind) {
 }
 
 // Nine by three: an icon in each corner, pushed out to the edge of the card, the
-// kingdom on the edges and the kind plus value in the middle.
-void drawCard(Canvas& canvas, int column, int row, const Card& card, Side side) {
+// kingdom on the edges and the kind plus value in the middle. The body and the icons
+// are two passes: a card's body is opaque, but a blank corner must not erase the icon
+// printed on the card underneath it.
+void drawCardBody(Canvas& canvas, int column, int row, const Card& card, Side side) {
     const Color kingdom = kingdomColor(card.getKingdom());
 
     // A card is opaque: it hides whatever was drawn under it, including frames.
@@ -161,6 +163,16 @@ void drawCard(Canvas& canvas, int column, int row, const Card& card, Side side) 
     }
     canvas.put(column, row + kMiddleRow, "\u2588", kingdom);
     canvas.put(column + kCardWidth - 1, row + kMiddleRow, "\u2588", kingdom);
+
+    // Only the front carries a value; a card played face down scores nothing.
+    if (side == Side::Front && card.getKind() != CardKind::Starter) {
+        canvas.put(column + kValueColumn, row + kMiddleRow, std::to_string(card.getPoints()),
+                   card.getKind() == CardKind::Gold ? Color::Yellow : Color::White);
+    }
+}
+
+void drawCardIcons(Canvas& canvas, int column, int row, const Card& card, Side side) {
+    const Color kingdom = kingdomColor(card.getKingdom());
 
     // The outer cell of a corner touches the edge, the inner one stays empty so
     // the icon never sits against the body of the card.
@@ -182,17 +194,16 @@ void drawCard(Canvas& canvas, int column, int row, const Card& card, Side side) 
         if (symbol == Symbol::Hidden) {
             canvas.put(column + first, row + corner.row, "\u2588\u2588", kingdom);
         } else if (symbol != Symbol::None) {
-            // An empty corner is already blank from the clear above.
+            // An empty corner draws nothing, so a neighbour's icon underneath survives.
             canvas.put(column + corner.outer, row + corner.row, symbolIcon(symbol),
                        symbolColor(symbol));
         }
     }
+}
 
-    // Only the front carries a value; a card played face down scores nothing.
-    if (side == Side::Front && card.getKind() != CardKind::Starter) {
-        canvas.put(column + kValueColumn, row + kMiddleRow, std::to_string(card.getPoints()),
-                   card.getKind() == CardKind::Gold ? Color::Yellow : Color::White);
-    }
+void drawCard(Canvas& canvas, int column, int row, const Card& card, Side side) {
+    drawCardBody(canvas, column, row, card, side);
+    drawCardIcons(canvas, column, row, card, side);
 }
 
 void drawBox(Canvas& canvas, int column, int row, int width, int height, Color color) {
@@ -302,9 +313,16 @@ void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session
         }
     }
 
+    // Two passes over the same placement order: every body first, then every icon, so
+    // a card whose corner is empty lets the icon printed underneath stay visible while
+    // the symbol still stops counting.
     for (const PlacedCard& placed : board.getCards()) {
-        drawCard(canvas, boardColumn(origin, placed.getPosition()),
-                 boardRow(origin, placed.getPosition()), *placed.getCard(), placed.getSide());
+        drawCardBody(canvas, boardColumn(origin, placed.getPosition()),
+                     boardRow(origin, placed.getPosition()), *placed.getCard(), placed.getSide());
+    }
+    for (const PlacedCard& placed : board.getCards()) {
+        drawCardIcons(canvas, boardColumn(origin, placed.getPosition()),
+                      boardRow(origin, placed.getPosition()), *placed.getCard(), placed.getSide());
     }
 
     // Brackets around the middle cell: the only part of a card no neighbour can cover.
@@ -432,9 +450,11 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
         int cell = column;
         for (int index = start; index <= last; ++index) {
             const Symbol symbol = static_cast<Symbol>(index);
+            // Four cells per symbol: the glyph occupies two on most terminals, so the
+            // count sits two cells right and the glyph keeps its tail.
             canvas.put(cell, row, symbolIcon(symbol), symbolColor(symbol));
-            canvas.put(cell + 1, row, std::to_string(owned.getCount(symbol)), Color::White);
-            cell += 3;
+            canvas.put(cell + 2, row, std::to_string(owned.getCount(symbol)), Color::White);
+            cell += 4;
         }
         ++row;
     }
@@ -466,16 +486,12 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
         canvas.put(column + 3, row, objective->getName(),
                    objective == player.getSecretObjective() ? Color::Yellow : Color::White);
 
-        // How far this objective has been built: the settled score plus the credit for
-        // patterns that are one card short, as a share of its full value.
-        const double progress = objectiveProgress(game, session.getPlayerIndex(), *objective);
-        const double target = static_cast<double>(objective->getPoints());
-        const double ratio = target > 0.0 ? (progress < 0.0 ? 0.0 : (progress > target ? 1.0 : progress / target)) : 0.0;
-        const int filled = static_cast<int>(ratio * 4.0 + 0.5);
-        std::string bar;
-        for (int cell = 0; cell < 4; ++cell) bar += cell < filled ? "\u2588" : "\u2591";
-        // A fixed column keeps the four bars aligned under each other.
-        canvas.put(column + 21, row, bar, filled == 4 ? Color::Yellow : Color::Gray);
+        // What this objective pays right now over what it can pay: one number to read,
+        // and a fixed column keeps the three of them aligned.
+        const int settled = scoreObjective(*objective, player.getBoard());
+        const int full = objective->getPoints();
+        canvas.put(column + 22, row, std::to_string(settled) + "/" + std::to_string(full),
+                   settled >= full ? Color::Yellow : Color::Gray);
         ++row;
     }
 }
