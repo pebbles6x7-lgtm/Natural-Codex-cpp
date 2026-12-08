@@ -51,3 +51,9 @@ codex.exe dump       play one game with a fixed policy and write replay.txt
 codex.exe replay     rebuild the game from replay.txt
 codex.exe frame      render one frame to stdout, for screenshots and layout checks
 ```
+
+## Hand-in
+
+`python codex/tools/package.py --verify` builds `dist/Projet.zip` from what git tracks,
+adds `dist/RAPPORT.pdf` and `dist/DEMO.mp4` when they exist, and unpacks the archive in a
+scratch directory to check that it still compiles.
