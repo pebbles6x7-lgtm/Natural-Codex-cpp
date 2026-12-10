@@ -29,3 +29,6 @@ dist/
 # A teammate's working copy, not part of this deliverable
 Natural-Codex-cpp-completion/
 
+
+# Report drafts, not part of the code archive
+报告/
