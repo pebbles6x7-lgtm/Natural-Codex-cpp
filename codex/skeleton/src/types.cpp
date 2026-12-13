@@ -7,21 +7,16 @@ namespace codex {
 
 namespace {
 
-// Indexed by Symbol value + 1, so slot 0 is Hidden and slot 8 is Scroll.
 constexpr std::array<std::string_view, 9> kSymbolNames = {
     "hidden", "empty", "fungi", "plant", "animal", "insect",
     "feather", "potion", "scroll",
 };
 
-}   // namespace
-
-// exception
+}
 
 Exception::Exception(std::string info) : info(std::move(info)) {}
 
 const std::string& Exception::getInfo() const { return info; }
-
-// coordinate
 
 void Coordinate::print(std::ostream& out) const {
     out << '(' << x << ',' << y << ')';
@@ -32,8 +27,6 @@ std::ostream& operator<<(std::ostream& out, const Coordinate& c) {
     return out;
 }
 
-// names
-
 std::string_view toString(Symbol s) {
     return kSymbolNames[static_cast<std::size_t>(s) + 1];
 }
@@ -41,8 +34,6 @@ std::string_view toString(Symbol s) {
 std::string_view toString(Kingdom k) { return toString(symbolOf(k)); }
 
 std::string_view toString(Object o) { return toString(symbolOf(o)); }
-
-// symbol bag
 
 SymbolCounts::SymbolCounts() : counts{} {}
 
@@ -67,7 +58,7 @@ int SymbolCounts::getCount(Symbol s) const {
 }
 
 void SymbolCounts::add(Symbol s, int n) {
-    // Index -1 is hidden and 0 is an empty corner; neither is a symbol.
+
     if (s <= Symbol::None) return;
     counts[static_cast<std::size_t>(s)] += n;
 }
@@ -99,4 +90,4 @@ std::ostream& operator<<(std::ostream& out, const SymbolCounts& s) {
     return out;
 }
 
-}   // namespace codex
+}

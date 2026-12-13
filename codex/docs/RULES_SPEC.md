@@ -420,7 +420,25 @@ honouring the final phase. At the end:
 | Normal | As described above. |
 | Hard | Start Tybor's token on cell **4** of the score track. |
 
-### 9.5 Notes for the implementation
+本实现采用起始分差，规则书给出的两种变体不使用：
+
+| Level | This project |
+|---|---|
+| Easy | Tybor starts at **-3** points. |
+| Normal | Tybor starts at 0. |
+| Hard | Tybor starts at **+3** points. |
+
+只改一个数字，取牌逻辑与资源堆不动，因此三档的差异可以单独测量。
+
+### 9.6 Spirit card (project addition)
+
+每人开局多一张精灵卡：一张白卡，不落在棋盘上，终局前声明它算作四个界中的哪一个，之后按该界计一个符号。
+
+- 声明发生在最后一手打完、结算之前；`Game::getSpiritChooser` 给出下一个待声明的座位。
+- 一个符号，只影响按符号计数的两个族（界计数与物件计数不受影响），对角线族按牌计，因此不吃这一符号。
+- 日志行 `spirit <seat> <kingdom|none>`，复放时先声明再结算。
+
+### 9.7 Notes for the implementation
 
 - Tybor's decisions depend only on his inventory and the two visible pairs → a pure function
   `TyborDecision decide(column)`, trivially testable.

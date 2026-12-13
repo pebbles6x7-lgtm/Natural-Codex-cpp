@@ -8,8 +8,6 @@
 namespace codex {
 namespace {
 
-// What the player is building towards: the kingdom the objectives ask for most,
-// and whether they want object symbols or kingdom symbols.
 struct Plan {
     Symbol main = Symbol::None;
     Symbol wantsObject = Symbol::None;
@@ -25,8 +23,6 @@ std::vector<const Objective*> objectivesOf(const Game& game, int playerIndex,
     return list;
 }
 
-// A run one card short of a pattern is worth a fraction of it, so the search
-// prefers finishing what is nearly done.
 double partialDiagonal(const Board& board, const Objective& objective, const Weights& weights) {
     const ObjectiveShape shape = shapeOf(objective);
     const Coordinate step = lineStep(shape.direction);
@@ -41,9 +37,6 @@ double partialDiagonal(const Board& board, const Objective& objective, const Wei
     return weights.near * nearly * static_cast<double>(objective.getPoints());
 }
 
-// The single card is `second` and the two cards of `first` sit one above the other
-// on the side the objective names. Two of the three cards in that arrangement are
-// worth a fraction, the whole pattern is already counted by the score.
 double partialElbow(const Board& board, const Objective& objective, const Weights& weights) {
     const ObjectiveShape shape = shapeOf(objective);
     const Coordinate column{elbowArms(shape.direction).getX(), 0};
@@ -176,7 +169,6 @@ DrawSource chooseDraw(const Game& game, const Plan& plan) {
     }
     if (bestValue > 0.0) return best;
 
-    // Nothing in the centre helps: take the deck that feeds the plan.
     const DrawSource first = plan.wantsSymbol ? DrawSource::ResourceDeck : DrawSource::GoldDeck;
     const DrawSource second = plan.wantsSymbol ? DrawSource::GoldDeck : DrawSource::ResourceDeck;
     if (isAvailable(game, first)) return first;
@@ -187,7 +179,7 @@ DrawSource chooseDraw(const Game& game, const Plan& plan) {
     return first;
 }
 
-}   // namespace
+}
 
 Recommendation recommend(const Game& game, int playerIndex, const Weights& weights) {
     const std::vector<const Objective*> objectives = objectivesOf(game, playerIndex, true);
@@ -249,6 +241,12 @@ std::array<double, 4> threatOf(const Game& game, int playerIndex) {
     return scores;
 }
 
+double objectiveProgress(const Game& game, int playerIndex, const Objective& objective,
+                         const Weights& weights) {
+    const Player& player = game.getPlayers()[static_cast<std::size_t>(playerIndex)];
+    return partialOf(objective, player.getBoard(), weights);
+}
+
 int chooseSecret(const Game& game, int playerIndex) {
     const std::vector<const Objective*>& options =
         game.getPlayers()[static_cast<std::size_t>(playerIndex)].getSecretOptions();
@@ -288,4 +286,4 @@ std::array<double, 6> drawScores(const Game& game, int playerIndex) {
     return out;
 }
 
-}   // namespace codex
+}

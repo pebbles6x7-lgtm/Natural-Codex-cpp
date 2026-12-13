@@ -1,3 +1,7 @@
+#include <iomanip>
+#include <map>
+#include <sstream>
+#include <cctype>
 #include <algorithm>
 #include <charconv>
 #include <cstdint>
@@ -32,10 +36,33 @@ codex::GameBuilder builderFor(std::uint32_t seed) {
     return codex::GameBuilder(library.getCards(), library.getObjectives(), seed);
 }
 
+int runGlyphs() {
+    struct Entry {
+        const char* glyph;
+        const char* name;
+    };
+    const Entry icons[] = {
+        {"\U0001F344", "fungi mushroom"}, {"\U0001F33F", "plant herb"},
+        {"\U0001F98B", "animal butterfly"}, {"\U0001F41B", "insect bug"},
+        {"\U0001F58B", "feather pen"},      {"\U0001F9EA", "potion tube"},
+        {"\U0001F4DC", "scroll"},
+    };
+    for (const Entry& entry : icons) {
+        std::cout << '[' << entry.glyph << "] " << entry.name << '\n';
+    }
+    return 0;
+}
 
-// Plays a whole game through the input layer, saves the log and prints the last
-// frame. The policy is flat, but every key still goes through Session, so this
-// covers placement, drawing, Tybor's turns and the end of the game at once.
+codex::SoloLevel kSoloLevel = codex::SoloLevel::Normal;
+
+const char* levelName(codex::SoloLevel level) {
+    switch (level) {
+        case codex::SoloLevel::Easy: return "easy";
+        case codex::SoloLevel::Hard: return "hard";
+        default: return "normal";
+    }
+}
+
 int runDump() {
     codex::Game game = codex::GameBuilder(
                             codex::CardLibrary::getInstance().getCards(),
@@ -70,19 +97,19 @@ int runDump() {
     return 0;
 }
 
-// Rebuilds a game from a log and prints the result.
 int runReplay() {
     std::uint32_t seed = kSeed;
     std::vector<std::string> lines;
     std::vector<std::string> players;
-    if (!codex::loadActions(kLogPath, seed, lines, &players)) {
+    int level = static_cast<int>(codex::SoloLevel::Normal);
+    if (!codex::loadActions(kLogPath, seed, lines, &players, &level)) {
         std::cout << "cannot read " << kLogPath << '\n';
         return 1;
     }
 
     auto builder = builderFor(seed);
     if (players.empty()) {
-        builder.withSolo("player");
+        builder.withSolo("player", static_cast<codex::SoloLevel>(level));
     } else {
         if (players.size() < 2 || players.size() > 4 ||
             !std::all_of(players.begin(), players.end(), codex::validPlayerName)) {
@@ -91,8 +118,10 @@ int runReplay() {
         builder.withPlayers(players);
     }
     codex::Game game = builder.build();
+    game.setSpiritPhase(true);
 
     const std::string error = codex::applyActions(game, lines);
+    while (error.empty() && game.getSpiritChooser() >= 0) game.skipSpirit();
     if (!error.empty()) {
         std::cout << "replay failed: " << error << '\n';
         return 1;
@@ -130,8 +159,6 @@ std::string askName(const std::string& label, const std::string& fallback) {
     }
 }
 
-// One frame to standard output: enough to check a layout change or to take a
-// screenshot for the report without a live terminal.
 int runFrame(bool menu) {
     if (menu) {
         codex::Canvas canvas(72, 18);
@@ -180,7 +207,8 @@ int play(codex::Game& game, std::uint32_t seed, codex::Terminal& terminal,
          const std::vector<std::string>& players, codex::LanRoom* room = nullptr) {
     codex::Session session;
     session.beginTurn(game.getCurrentPlayerIndex());
-    codex::Recorder recorder(seed, players);
+    game.setSpiritPhase(true);
+    codex::Recorder recorder(seed, players, players.empty() ? static_cast<int>(kSoloLevel) : -1);
     codex::Canvas local(kPlayColumns, kPlayRows);
     codex::Canvas activeView(kPlayColumns, kPlayRows);
     codex::Canvas waitingView(kPlayColumns, kPlayRows);
@@ -189,6 +217,21 @@ int play(codex::Game& game, std::uint32_t seed, codex::Terminal& terminal,
 
     try {
         while (!game.isFinished()) {
+            const int declarer = room == nullptr ? game.getSpiritChooser() : -1;
+            if (declarer >= 0) {
+                drawMatch(game, session, "spirit card: 1 fungi, 2 plant, 3 animal, 4 insect, 0 none", local);
+                terminal.draw(local);
+                const char pick = terminal.readKey();
+                if (pick >= '1' && pick <= '4') {
+                    const auto kingdom = static_cast<codex::Kingdom>(pick - '0');
+                    game.declareSpirit(kingdom);
+                    recorder.recordSpirit(declarer, kingdom);
+                } else {
+                    game.skipSpirit();
+                    recorder.recordSpirit(declarer, std::nullopt);
+                }
+                continue;
+            }
             const int chooser = game.getSecretChooser();
             const int active = chooser >= 0 ? chooser : game.getCurrentPlayerIndex();
             const bool keyboard = room == nullptr || active == 0;
@@ -257,11 +300,250 @@ int play(codex::Game& game, std::uint32_t seed, codex::Terminal& terminal,
     return failure.empty() && saved ? 0 : 1;
 }
 
+std::string textName(const codex::Card& card) {
+    std::string label;
+    switch (card.getKind()) {
+    case codex::CardKind::Starter: label = "S"; break;
+    case codex::CardKind::Gold: label = "G"; break;
+    case codex::CardKind::Resource: label = "R"; break;
+    }
+    return label + std::to_string(card.getId());
+}
+
+std::string textCell(const codex::PlacedCard& placed) {
+    const codex::Card& card = *placed.getCard();
+    std::string label;
+    switch (card.getKind()) {
+    case codex::CardKind::Starter: label = "S"; break;
+    case codex::CardKind::Gold: label = "*"; break;
+    case codex::CardKind::Resource: {
+        static const char* const initials[] = {"F", "P", "A", "I"};
+        label = initials[static_cast<int>(*card.getKingdom()) - 1];
+        break;
+    }
+    }
+    if (placed.getSide() == codex::Side::Back) {
+        for (char& letter : label) {
+            letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+        }
+    }
+    return label;
+}
+
+void textBoard(std::ostream& out, const codex::Player& player, const std::vector<codex::Coordinate>& legal) {
+    std::map<std::pair<int, int>, std::string> grid;
+    int lowX = 0, highX = 0, lowY = 0, highY = 0;
+    for (const codex::PlacedCard& placed : player.getBoard().getCards()) {
+        const int x = placed.getPosition().getX();
+        const int y = placed.getPosition().getY();
+        grid[std::make_pair(x, y)] = textCell(placed);
+        lowX = std::min(lowX, x); highX = std::max(highX, x);
+        lowY = std::min(lowY, y); highY = std::max(highY, y);
+    }
+    for (const codex::Coordinate& cell : legal) {
+        const int x = cell.getX();
+        const int y = cell.getY();
+        if (grid.count(std::make_pair(x, y)) == 0) grid[std::make_pair(x, y)] = ".";
+        lowX = std::min(lowX, x); highX = std::max(highX, x);
+        lowY = std::min(lowY, y); highY = std::max(highY, y);
+    }
+    out << "board (x right, y down; . legal, * gold, lowercase = back side)\n";
+    out << "     ";
+    for (int x = lowX; x <= highX; ++x) out << std::setw(3) << x;
+    out << '\n';
+    for (int y = lowY; y <= highY; ++y) {
+        out << " y" << std::setw(3) << y << ' ';
+        for (int x = lowX; x <= highX; ++x) {
+            const auto found = grid.find(std::make_pair(x, y));
+            out << ' ' << (found == grid.end() ? std::string(" ") : found->second);
+        }
+        out << '\n';
+    }
+}
+
+void textStatus(std::ostream& out, const codex::Game& game, int handIndex) {
+    const int seat = game.getCurrentPlayerIndex();
+    const codex::Player& player = game.getPlayers().at(static_cast<std::size_t>(seat));
+    out << "\nturn " << game.getTurnIndex() << " | seat " << seat << " (" << player.getName() << ") | "
+        << (game.getTurnState() == codex::TurnState::Place ? "place a card" : "draw a card")
+        << " | hand #" << (handIndex + 1) << '\n';
+    for (const codex::Player& each : game.getPlayers()) {
+        out << "  " << each.getName() << ": " << each.getScore() << " points, " << each.getHandSize()
+            << " cards\n";
+    }
+    if (const codex::SoloOpponent* tybor = game.getSoloOpponent()) {
+        out << "  tybor: " << tybor->getScore() << " points\n";
+    }
+    out << "  decks: resource " << game.getResourceDeck().getSize() << ", gold "
+        << game.getGoldDeck().getSize() << '\n';
+    out << "  centre:";
+    const std::array<const codex::Card*, 4>& centre = game.getCentre();
+    for (int slot = 0; slot < 4; ++slot) {
+        if (centre[slot] == nullptr) out << " [" << (slot + 1) << "] empty";
+        else out << " [" << (slot + 1) << "] " << textName(*centre[slot]) << ' ' << centre[slot]->getPoints() << "pt";
+    }
+    out << "\n  objectives:";
+    for (const codex::Objective* objective : game.getCommonObjectives()) {
+        out << ' ' << objective->getId() << ' ' << objective->getName() << ' '
+            << objective->getPoints() << "pt |";
+    }
+    if (const codex::Objective* secret = player.getSecretObjective()) {
+        out << " secret " << secret->getId() << ' ' << secret->getName() << ' ' << secret->getPoints() << "pt";
+    }
+    out << "\n  hand:\n";
+    for (int index = 0; index < player.getHandSize(); ++index) {
+        const codex::Card& card = *player.getHandCard(index);
+        static const char* const names[] = {"TL", "TR", "BL", "BR"};
+        out << "    [" << (index + 1) << "] " << textName(card) << " | " << card.getPoints() << "pt |";
+        for (int corner = 0; corner < 4; ++corner) {
+            out << ' ' << names[corner] << '='
+                << codex::toString(card.getCorner(codex::Side::Front, static_cast<codex::CornerPosition>(corner)));
+        }
+        out << " || back:";
+        for (int corner = 0; corner < 4; ++corner) {
+            out << ' '
+                << codex::toString(card.getCorner(codex::Side::Back, static_cast<codex::CornerPosition>(corner)));
+        }
+        out << '\n';
+    }
+    const std::vector<codex::Coordinate> legal =
+        game.getLegalPlacements(seat, handIndex, codex::Side::Front);
+    textBoard(out, player, legal);
+}
+
+void textHelp(std::ostream& out) {
+    out << "commands: v view | 1-3 pick a hand card | f flip | p X Y place | d N draw N (1-6)\n"
+           "          c N choose secret objective | h legal cells | ? help | q quit\n";
+}
+
+int runText(std::vector<std::string> names) {
+    if (names.size() == 2) {
+        const std::string& word = names[1];
+        if (word == "easy") kSoloLevel = codex::SoloLevel::Easy;
+        else if (word == "hard") kSoloLevel = codex::SoloLevel::Hard;
+        else if (word != "normal") throw std::runtime_error("difficulty is easy, normal or hard");
+        names.pop_back();
+    }
+    if (names.empty()) {
+        std::cout << "number of players (1 = solo against Tybor, 2-4 hot seat): " << std::flush;
+        std::string line;
+        if (!std::getline(std::cin, line)) return 0;
+        const int seats = toCount(line);
+        if (seats < 1 || seats > 4) throw std::runtime_error("choose 1-4");
+        for (int seat = 1; seat <= seats; ++seat) {
+            const std::string label = "player " + std::to_string(seat);
+            std::cout << label << " name [" << label << "]: " << std::flush;
+            std::string value;
+            if (!std::getline(std::cin, value)) return 0;
+            names.push_back(value.empty() ? label : value);
+        }
+    }
+    codex::GameBuilder builder = builderFor(kSeed);
+    if (names.size() == 1) builder.withSolo(names.front(), kSoloLevel);
+    else builder.withPlayers(names);
+    codex::Game game = builder.build();
+
+    game.setSpiritPhase(true);
+
+    int handIndex = 0;
+    codex::Side side = codex::Side::Front;
+    std::cout << "Codex Naturalis, text mode. Type ? for the commands.\n";
+    for (;;) {
+        if (game.isFinished()) {
+            std::cout << "\nfinal scores:";
+            for (const codex::Player& each : game.getPlayers()) {
+                std::cout << ' ' << each.getName() << ' ' << each.getScore();
+            }
+            if (const codex::SoloOpponent* tybor = game.getSoloOpponent()) {
+                std::cout << " | tybor " << tybor->getScore();
+            }
+            std::cout << "\nwinner:";
+            for (const std::string& winner : game.getWinners()) std::cout << ' ' << winner;
+            std::cout << '\n';
+            return 0;
+        }
+        const int declarer = game.getSpiritChooser();
+        if (declarer >= 0) {
+            const codex::Player& player = game.getPlayers().at(static_cast<std::size_t>(declarer));
+            std::cout << "\n" << player.getName()
+                      << " declares the spirit card: 1 fungi, 2 plant, 3 animal, 4 insect, 0 none\n> "
+                      << std::flush;
+            std::string answer;
+            if (!std::getline(std::cin, answer)) return 0;
+            const int pick = toCount(answer);
+            if (pick >= 1 && pick <= 4) game.declareSpirit(static_cast<codex::Kingdom>(pick));
+            else game.skipSpirit();
+            continue;
+        }
+        const int chooser = game.getSecretChooser();
+        if (chooser >= 0) {
+            const codex::Player& player = game.getPlayers().at(static_cast<std::size_t>(chooser));
+            std::cout << "\n" << player.getName() << " picks a secret objective:\n";
+            const std::vector<const codex::Objective*>& options = player.getSecretOptions();
+            for (std::size_t index = 0; index < options.size(); ++index) {
+                std::cout << "  [" << (index + 1) << "] " << options[index]->getName() << ' '
+                          << options[index]->getPoints() << "pt\n";
+            }
+            std::cout << "c N> " << std::flush;
+        } else {
+            textStatus(std::cout, game, handIndex);
+            std::cout << "> " << std::flush;
+        }
+        std::string line;
+        if (!std::getline(std::cin, line)) return 0;
+        std::istringstream input(line);
+        std::string command;
+        input >> command;
+        try {
+            if (command.empty()) continue;
+            if (command == "q" || command == "quit") return 0;
+            if (command == "?" || command == "h" || command == "help") { textHelp(std::cout); continue; }
+            if (command == "v" || command == "view") { textStatus(std::cout, game, handIndex); continue; }
+            if (command == "f" || command == "flip") {
+                side = side == codex::Side::Front ? codex::Side::Back : codex::Side::Front;
+                std::cout << "side: " << (side == codex::Side::Front ? "front" : "back") << '\n';
+                continue;
+            }
+            if (command == "p" || command == "place") {
+                int x = 0, y = 0;
+                if (!(input >> x >> y)) throw codex::Exception("usage: p X Y");
+                game.playCard(game.getCurrentPlayerIndex(), handIndex, side, codex::Coordinate(x, y));
+                side = codex::Side::Front;
+                continue;
+            }
+            if (command == "d" || command == "draw") {
+                int source = 0;
+                if (!(input >> source) || source < 1 || source > 6) throw codex::Exception("usage: d N (1-6)");
+                game.drawCard(game.getCurrentPlayerIndex(), static_cast<codex::DrawSource>(source - 1));
+                handIndex = 0;
+                continue;
+            }
+            if (command == "c" || command == "choose") {
+                int option = 0;
+                if (!(input >> option)) throw codex::Exception("usage: c N");
+                game.chooseSecretObjective(option - 1);
+                continue;
+            }
+            const int picked = toCount(command);
+            if (picked >= 1 && picked <= 3) {
+                if (picked > game.getPlayers().at(static_cast<std::size_t>(game.getCurrentPlayerIndex())).getHandSize()) {
+                    throw codex::Exception("that hand card does not exist");
+                }
+                handIndex = picked - 1;
+                continue;
+            }
+            textHelp(std::cout);
+        } catch (const std::exception& error) {
+            std::cout << "error: " << error.what() << '\n';
+        }
+    }
+}
+
 int runLocal(const std::vector<std::string>& names) {
     codex::Terminal terminal;
     auto builder = builderFor(kSeed);
     const bool solo = names.size() == 1;
-    if (solo) builder.withSolo(names.front());
+    if (solo) builder.withSolo(names.front(), kSoloLevel);
     else builder.withPlayers(names);
     codex::Game game = builder.build();
     return play(game, kSeed, terminal, solo ? std::vector<std::string>{} : names);
@@ -331,6 +613,15 @@ int runMenu() {
                     if (name.empty()) return 0;
                     names.push_back(name);
                 }
+                if (seats == 1) {
+                    std::cout << "Solo difficulty [1 easy, 2 normal, 3 hard]: " << std::flush;
+                    std::string level;
+                    if (!std::getline(std::cin, level)) return 0;
+                    const int picked = toCount(level);
+                    kSoloLevel = picked == 1 ? codex::SoloLevel::Easy
+                               : picked == 3 ? codex::SoloLevel::Hard
+                                             : codex::SoloLevel::Normal;
+                }
                 result = runLocal(names);
             }
             if (!terminal.isInteractive()) return result;
@@ -342,15 +633,21 @@ int runMenu() {
     }
 }
 
-} // namespace
+}
 
 int runMain(int argc, char* argv[]) {
     try {
         const std::string_view mode = argc > 1 ? argv[1] : "";
         if (mode.empty()) return runMenu();
-            if (mode == "dump") return runDump();
+        if (mode == "glyphs") return runGlyphs();
+        if (mode == "dump") return runDump();
         if (mode == "replay") return runReplay();
         if (mode == "frame") return runFrame(argc > 2 && std::string_view(argv[2]) == "menu");
+        if (mode == "text") {
+            std::vector<std::string> words;
+            for (int index = 2; index < argc; ++index) words.push_back(argv[index]);
+            return runText(words);
+        }
         if (mode == "solo") return runLocal({"player"});
         if (mode == "multi") {
             const int seats = argc == 3 ? toCount(argv[2]) : 2;
@@ -365,8 +662,8 @@ int runMain(int argc, char* argv[]) {
         if (mode == "join" && (argc == 4 || argc == 5)) {
             return codex::joinLan(argv[2], toPort(argc == 5 ? argv[4] : ""), argv[3]);
         }
-        std::cerr << "Usage: codex [solo|multi [SEATS]|host SEATS NAME [PORT]|join IPv4 NAME [PORT]"
-                     "|dump|replay|frame [menu]\n";
+        std::cerr << "Usage: codex [text NAME|solo|multi [SEATS]|host SEATS NAME [PORT]|join IPv4 NAME [PORT]"
+                     "|dump|replay|frame [menu]|glyphs]\n";
         return 1;
     } catch (const std::exception& error) {
         std::cerr << "Codex Naturalis: " << error.what() << '\n';

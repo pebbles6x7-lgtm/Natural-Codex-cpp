@@ -242,12 +242,13 @@ void reject(const Socket& peer, const std::string& reason) noexcept {
     try {
         peer.sendMessage('X', reason);
     } catch (const std::exception&) {
-        // The peer can already be gone. Socket destruction still closes the connection.
+
     }
 }
 
-} // namespace
+}
 
+// LanRoom: a room shared over TCP: seats, per-seat views, remote keys
 struct LanRoom::Impl {
     SocketRuntime runtime;
     std::vector<Socket> peers;
@@ -382,4 +383,4 @@ int joinLan(const std::string& address, std::uint16_t port, const std::string& n
     }
 }
 
-} // namespace codex
+}

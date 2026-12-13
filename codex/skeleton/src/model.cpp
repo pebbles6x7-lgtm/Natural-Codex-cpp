@@ -24,9 +24,7 @@ void shuffleIndices(std::vector<std::size_t>& order, std::uint32_t seed) {
     }
 }
 
-}   // namespace
-
-// card
+}
 
 Card::Card(int id, std::array<std::array<Symbol, 4>, 2> corners, int points)
     : id(id), corners(std::move(corners)), points(points) {}
@@ -41,8 +39,6 @@ Symbol Card::getCorner(Side s, CornerPosition p) const {
 
 bool Card::canPay(const SymbolCounts&) const { return true; }
 
-// A card placed face up is worth what its banner prints; twelve resource cards
-// carry 1, the rest carry 0, and gold cards override this to add their own rule.
 int Card::placeScore(int, const SymbolCounts&) const { return points; }
 
 void Card::print(std::ostream& out) const {
@@ -110,7 +106,7 @@ int GoldCard::placeScore(int coveredCorners, const SymbolCounts& visibleAfter) c
     if (scoring == GoldScoring::PerCoveredCorner) {
         return getPoints() * coveredCorners;
     }
-    // The three object variants follow Object in the same order, offset by 3.
+
     const Symbol target = static_cast<Symbol>(static_cast<int>(scoring) + 3);
     return getPoints() * visibleAfter.getCount(target);
 }
@@ -121,13 +117,9 @@ void GoldCard::print(std::ostream& out) const {
         << kScoringNames[static_cast<std::size_t>(scoring)];
 }
 
-// objective
-
 Objective::Objective(int id, std::string name, int points)
     : id(id), name(std::move(name)), points(points) {}
 
-// The sixteen objective cards, each bound to its rule by id. Nothing else reads the
-// card data, so a change here is a change to the rule and to nothing else.
 ObjectiveShape shapeOf(const Objective& objective) {
     switch (objective.getId()) {
         case 87: return {ObjectiveKind::Diagonal, Symbol::Fungi, Symbol::None, Direction::BottomLeftToTopRight};
@@ -156,26 +148,15 @@ const std::string& Objective::getName() const { return name; }
 
 int Objective::getPoints() const { return points; }
 
-
-
-
-
-
-
-
-
 void Objective::print(std::ostream& out) const {
     out << '#' << id << " \"" << name << "\" " << points << "pt";
 }
-
-// deck
 
 Deck::Deck() = default;
 
 Deck::Deck(std::vector<const Card*> cards, std::uint32_t seed)
     : cards(std::move(cards)) {
-    // mt19937 output is fully specified by the standard, so the order is the same
-    // on every compiler. std::shuffle would not be.
+
     std::mt19937 rng(seed);
     for (std::size_t i = this->cards.size(); i > 1; --i) {
         std::swap(this->cards[i - 1], this->cards[rng() % i]);
@@ -212,8 +193,6 @@ void Deck::print(std::ostream& out) const {
     }
 }
 
-// placement
-
 PlacedCard::PlacedCard(Coordinate position, const Card* card, Side side)
     : position(position), card(card), side(side), covered{} {}
 
@@ -240,8 +219,6 @@ void PlacedCard::print(std::ostream& out) const {
     }
     out << " ]";
 }
-
-// board
 
 Board::Board(const Card& starter, Side side) {
     cards.emplace_back(Coordinate{0, 0}, &starter, side);
@@ -280,13 +257,15 @@ bool Board::canPlace(const Card& card, Side side, Coordinate c) const {
 
 std::vector<Coordinate> Board::getLegalPlacements(const Card& card, Side side) const {
     std::vector<Coordinate> out;
-    // The requirement does not depend on the cell, so it is checked once.
+
     if (side == Side::Front && !card.canPay(visible)) return out;
     out.assign(frontier.begin(), frontier.end());
     return out;
 }
 
 const SymbolCounts& Board::getVisibleSymbols() const { return visible; }
+
+void Board::addSpirit(Symbol symbol) { visible.add(symbol, 1); }
 
 const std::vector<PlacedCard>& Board::getCards() const { return cards; }
 
@@ -295,7 +274,6 @@ const std::set<Coordinate, CoordinateLess>& Board::getFrontier() const { return 
 int Board::place(const Card& card, Side side, Coordinate c) {
     const int covered = getCoveredCount(c);
 
-    // Covered neighbours are handled by index: appending below may reallocate.
     for (std::size_t i = 0; i < cards.size(); ++i) {
         PlacedCard& neighbour = cards[i];
         for (int d = 0; d < 4; ++d) {
@@ -333,8 +311,6 @@ void Board::print(std::ostream& out) const {
         << "] visible: " << visible;
 }
 
-// objectives
-
 Coordinate lineStep(Direction direction) {
     switch (direction) {
         case Direction::BottomLeftToTopRight: return {1, -1};
@@ -355,13 +331,10 @@ Coordinate elbowArms(Direction direction) {
 
 namespace {
 
-// A symbol counts once for every visible corner and every printed resource.
 int visibleCount(const Board& board, Symbol symbol) {
     return board.getVisibleSymbols().getCount(symbol);
 }
 
-// Every three cards of one kingdom in a straight line along the objective's own
-// direction count as a pattern; the opposite diagonal does not count.
 int diagonalScore(const Objective& objective, const Board& board) {
     const ObjectiveShape shape = shapeOf(objective);
     const Symbol kingdom = shape.first;
@@ -377,10 +350,6 @@ int diagonalScore(const Objective& objective, const Board& board) {
     return triples * objective.getPoints();
 }
 
-// Three cards forming an elbow: the single card is `second`, and the two cards of
-// `first` sit one above the other on the side the objective names. A card belongs
-// to at most one pattern, so the score is the largest set of pairwise disjoint
-// elbows.
 void packElbows(const std::vector<std::array<Coordinate, 3>>& elbows, std::size_t index,
                 const std::vector<Coordinate>& used, int chosen, int& best) {
     if (chosen + static_cast<int>(elbows.size() - index) <= best) return;
@@ -423,7 +392,7 @@ int elbowScore(const Objective& objective, const Board& board) {
     return best * objective.getPoints();
 }
 
-}   // namespace
+}
 
 Symbol kingdomOf(const Card& card) {
     const std::optional<Kingdom> kingdom = card.getKingdom();
@@ -481,8 +450,6 @@ int scoreObjective(const Objective& objective, const Board& board) {
     return 0;
 }
 
-// rules on cards
-
 SymbolCounts symbolsOf(const Card& card, Side side) {
     SymbolCounts out;
     for (int i = 0; i < 4; ++i) {
@@ -494,13 +461,12 @@ SymbolCounts symbolsOf(const Card& card, Side side) {
     return out;
 }
 
-// player
-
 Player::Player(std::string name, const Card& starter, Side starterSide)
     : name(std::move(name)),
       board(starter, starterSide),
       secretOptions{},
       secretObjective(nullptr),
+      spirit{},
       score(0) {}
 
 const std::string& Player::getName() const { return name; }
@@ -508,6 +474,20 @@ const std::string& Player::getName() const { return name; }
 Board& Player::getBoard() { return board; }
 
 const Board& Player::getBoard() const { return board; }
+
+std::optional<Kingdom> Player::getSpirit() const { return spirit; }
+
+void Player::declareSpirit(Kingdom kingdom) {
+    spirit = kingdom;
+    spiritDone = true;
+}
+
+void Player::skipSpirit() {
+    spirit = std::nullopt;
+    spiritDone = true;
+}
+
+bool Player::isSpiritDone() const { return spiritDone; }
 
 int Player::getHandSize() const { return static_cast<int>(hand.size()); }
 
@@ -545,9 +525,12 @@ void Player::print(std::ostream& out) const {
     out << name << ' ' << score << "pt hand[" << hand.size() << "] " << board;
 }
 
-// solo
+SoloOpponent::SoloOpponent(SoloLevel level) : resources{}, score(0), level(level) {
+    if (level == SoloLevel::Easy) score = -3;
+    if (level == SoloLevel::Hard) score = 3;
+}
 
-SoloOpponent::SoloOpponent() : resources{}, score(0) {}
+SoloLevel SoloOpponent::getLevel() const { return level; }
 
 int SoloOpponent::getScore() const { return score; }
 
@@ -560,8 +543,6 @@ bool SoloOpponent::canPay(const Card& card) const { return card.canPay(resources
 void SoloOpponent::takeResource(Symbol kingdom) { resources.add(kingdom); }
 
 void SoloOpponent::addScore(int points) { score += points; }
-
-// game
 
 Game::Game()
     : mode(GameMode::Multi),
@@ -584,9 +565,10 @@ GameBuilder& GameBuilder::withPlayers(std::vector<std::string> playerNames) {
     return *this;
 }
 
-GameBuilder& GameBuilder::withSolo(std::string name) {
+GameBuilder& GameBuilder::withSolo(std::string name, SoloLevel chosen) {
     this->names = {std::move(name)};
     solo = true;
+    level = chosen;
     return *this;
 }
 
@@ -611,8 +593,6 @@ Game GameBuilder::build() const {
     game.resourceDeck = Deck(resources, seed);
     game.goldDeck = Deck(golds, seed * 2654435761u + 1u);
 
-    // The objectives are dealt from one shuffled order, so the two common ones and
-    // the private pairs can never overlap.
     std::vector<std::size_t> order(objectives.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     shuffleIndices(order, seed * 2246822519u + 1u);
@@ -639,8 +619,8 @@ Game GameBuilder::build() const {
     }
 
     if (solo) {
-        // Tybor's starting pile is four real cards, one per kingdom, out of the deck.
-        game.solo = SoloOpponent();
+
+        game.solo = SoloOpponent(level);
         for (int kingdom = 1; kingdom <= 4; ++kingdom) {
             const Kingdom k = static_cast<Kingdom>(kingdom);
             if (game.resourceDeck.takeKingdom(k) != nullptr) {
@@ -705,7 +685,7 @@ std::vector<std::string> Game::getWinners() const {
     if (!finished) return winners;
 
     if (solo) {
-        // A draw is a loss for the player.
+
         const bool won = players.front().getScore() > solo->getScore();
         winners.push_back(won ? players.front().getName() : "tybor");
         return winners;
@@ -768,7 +748,10 @@ void Game::drawCard(int playerIndex, DrawSource source) {
     advanceTurn();
     if (solo) tyborTurn();
     checkEndTrigger();
-    if ((lastTurnIndex >= 0 && turnIndex > lastTurnIndex) || !hasDrawSource()) finish();
+    if ((lastTurnIndex >= 0 && turnIndex > lastTurnIndex) || !hasDrawSource()) {
+        awaitingSpirit = true;
+        finish();
+    }
 }
 
 void Game::refillCentre() {
@@ -777,15 +760,37 @@ void Game::refillCentre() {
     }
 }
 
-// Slots 0 and 2 hold resource cards, 1 and 3 gold ones.
 void Game::refillSlot(int slot) {
     Deck& deck = slot % 2 == 0 ? resourceDeck : goldDeck;
     centre[static_cast<std::size_t>(slot)] = deck.draw().value_or(nullptr);
 }
 
+int Game::getSpiritChooser() const {
+    if (!spiritPhase || !awaitingSpirit) return -1;
+    for (std::size_t i = 0; i < players.size(); ++i) {
+        if (!players[i].isSpiritDone()) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+void Game::declareSpirit(Kingdom kingdom) {
+    const int chooser = getSpiritChooser();
+    if (chooser < 0) throw Exception("the spirit card is not being declared");
+    players[static_cast<std::size_t>(chooser)].declareSpirit(kingdom);
+    finish();
+}
+
+void Game::skipSpirit() {
+    const int chooser = getSpiritChooser();
+    if (chooser < 0) throw Exception("the spirit card is not being declared");
+    players[static_cast<std::size_t>(chooser)].skipSpirit();
+    finish();
+}
+
+void Game::setSpiritPhase(bool enabled) { spiritPhase = enabled; }
+
 void Game::advanceTurn() { ++turnIndex; }
 
-// Each of the two columns is resolved on its own, first match wins.
 void Game::tyborTurn() {
     for (int slot = 0; slot < 4; slot += 2) {
         const Card* resource = centre[static_cast<std::size_t>(slot)];
@@ -808,8 +813,6 @@ void Game::tyborTurn() {
     }
 }
 
-// A gold card matches an objective through its kingdom, or through an object in
-// one of its corners when the objective counts objects.
 bool Game::matchesObjective(const Card& card) const {
     const std::optional<Kingdom> kingdom = card.getKingdom();
     for (const Objective* objective : commonObjectives) {
@@ -843,10 +846,13 @@ void Game::checkEndTrigger() {
 
 void Game::finish() {
     if (finished) return;
+    if (getSpiritChooser() >= 0) return;
     finished = true;
 
     for (int index = 0; index < static_cast<int>(players.size()); ++index) {
-        players[static_cast<std::size_t>(index)].addScore(playerObjectiveScore(*this, index));
+        Player& player = players[static_cast<std::size_t>(index)];
+        if (player.getSpirit()) player.getBoard().addSpirit(symbolOf(*player.getSpirit()));
+        player.addScore(playerObjectiveScore(*this, index));
     }
 }
 
@@ -902,4 +908,4 @@ std::ostream& operator<<(std::ostream& out, const Game& game) {
     return out;
 }
 
-}   // namespace codex
+}

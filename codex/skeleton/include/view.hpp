@@ -1,7 +1,5 @@
 #pragma once
 
-// View layer. Paints a canvas; never modifies the game.
-
 #include <cstdint>
 #include <iosfwd>
 #include <string>
@@ -13,7 +11,7 @@
 
 namespace codex {
 
-// A rectangle of the canvas, in characters.
+// Rect: a rectangle of the console in cells
 class Rect {
 public:
     Rect(int column, int row, int width, int height);
@@ -30,8 +28,7 @@ private:
     int height;
 };
 
-// Where the screen goes, given the size of the canvas. Rebuilt once per frame,
-// so the renderer never repeats a coordinate and a resize only touches this class.
+// Layout: the regions of one screen, computed once per terminal size
 class Layout {
 public:
     Layout(int columns, int rows);
@@ -43,7 +40,6 @@ public:
 
     int getMessageRow() const;
 
-    // Cards of the hand and of the centre share one row of slots.
     int getSlotColumn(int index) const;
 
 private:
@@ -54,6 +50,7 @@ private:
     int messageRow;
 };
 
+// Canvas: a grid of characters and colours that becomes one frame
 class Canvas {
 public:
     Canvas(int columns, int rows);
@@ -61,14 +58,12 @@ public:
     int getColumns() const;
     int getRows() const;
 
-    // Grows or shrinks the buffer, keeping the shape in step with the window.
     void resize(int columns, int rows);
 
     void clear();
     void setClip(const Rect& area);
     void resetClip();
     void put(int column, int row, std::string_view text, Color color = Color::Default);
-
 
     std::string toAnsi(const Canvas& previous) const;
 
@@ -88,6 +83,7 @@ void renderWaiting(const Game& game, int activeSeat, Canvas& canvas);
 void renderHandoff(const std::string& name, Canvas& canvas);
 std::string_view phaseControls(const Game& game, const Session& session);
 
+// Terminal: the console itself: size, raw keys, diffed output, restored on exit
 class Terminal {
 public:
     Terminal();
@@ -99,7 +95,6 @@ public:
     int getRows() const;
     bool isInteractive() const;
 
-    // Arrow keys are reported as U, D, L and R.
     char readKey();
     void draw(const Canvas& canvas);
     void restore();
@@ -108,4 +103,4 @@ private:
     Canvas previous;
 };
 
-}   // namespace codex
+}

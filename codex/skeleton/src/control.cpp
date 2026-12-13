@@ -6,11 +6,8 @@ namespace codex {
 
 namespace {
 
-// The four centre slots and the two decks, in the order the player cycles them.
 constexpr int kDrawSources = 6;
 
-// Nearest candidate in the given direction: prefer the one that stays close to
-// the current row or column, so the cursor never leaves the legal positions.
 Coordinate step(const std::vector<Coordinate>& candidates, Coordinate from, char direction) {
     const int signX = direction == 'R' ? 1 : direction == 'L' ? -1 : 0;
     const int signY = direction == 'D' ? 1 : direction == 'U' ? -1 : 0;
@@ -23,7 +20,6 @@ Coordinate step(const std::vector<Coordinate>& candidates, Coordinate from, char
         const int along = dx * signX + dy * signY;
         if (along <= 0) continue;
 
-        // Distance off the line the player is travelling along.
         const int across = dx * signY + dy * signX;
         const int cost = along + (across < 0 ? -across : across) * 4;
         if (bestCost < 0 || cost < bestCost) {
@@ -39,7 +35,6 @@ struct FocusItem {
     const Objective* objective = nullptr;
 };
 
-// Everything the player may look at: hand, centre, board, then the objectives.
 std::vector<FocusItem> buildFocus(const Game& game, int playerIndex) {
     std::vector<FocusItem> items;
     const Player& player = game.getPlayers()[static_cast<std::size_t>(playerIndex)];
@@ -65,7 +60,7 @@ std::vector<FocusItem> buildFocus(const Game& game, int playerIndex) {
 
 Side flip(Side side) { return side == Side::Front ? Side::Back : Side::Front; }
 
-}   // namespace
+}
 
 Session::Session()
     : phase(Phase::Observe),
@@ -130,13 +125,11 @@ void Session::moveFocus(const Game& game, int delta) {
 std::string Session::handleKey(char key, Game& game, Recorder& recorder) {
     if (key == 0) return {};
 
-    // Keys that mean the same thing whatever the phase.
     if (key == 'h') {
         hint = !hint;
         return {};
     }
 
-    // Nothing else can happen until everybody has picked a secret objective.
     if (game.getSecretChooser() >= 0) {
         if (key != '1' && key != '2') return {};
         game.chooseSecretObjective(key - '1');
@@ -217,7 +210,7 @@ std::string Session::placeKey(char key, Game& game, Recorder& recorder) {
 }
 
 void Session::reanchor(const std::vector<Coordinate>& candidates) {
-    // Flipping the side can rule the cursor out; the first candidate is always legal.
+
     if (std::find(candidates.begin(), candidates.end(), cursor) == candidates.end()) {
         cursor = candidates.front();
     }
@@ -247,5 +240,4 @@ std::string Session::drawKey(char key, Game& game, Recorder& recorder) {
     return {};
 }
 
-
-}   // namespace codex
+}

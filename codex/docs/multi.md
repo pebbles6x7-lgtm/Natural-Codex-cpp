@@ -1,11 +1,36 @@
-# Multi-player integration
+# Multiplayer and LAN
 
-The rules layer has supported any number of players from the beginning: `GameBuilder` takes a
-vector of names, `getCurrentPlayerIndex()` says whose turn it is, and `getWinners()` returns all
-players tied at the best score. What is single-seat today is the terminal UI, not the game.
+The game supports two to four seats in pass-and-play or a LAN room. The host plays
+seat 1. Guests fill the remaining seats in the order in which they join.
 
-This document is the contract for a UI that wants to drive a multi-player game. It is written for
-whoever builds the graphical or networked front end; nothing here asks you to touch the rules.
+## Start a room
+
+Build in the `codex` directory using `build.bat`. Pick **H** in the main menu, set the
+total number of seats, and share the host's LAN IPv4 address and TCP port with the
+guests. Each guest picks **J**, types the address and port, and picks a distinct name
+of at most 18 UTF-8 bytes. The default port is `40426`. The match starts when the room is full.
+
+For a test on one computer, open two terminals of at least 100 columns by 30 rows:
+
+```powershell
+# First terminal
+.\bin\codex.exe host 2 Alice
+
+# Second terminal
+.\bin\codex.exe join 127.0.0.1 Bob
+```
+
+For a second computer on the same network, enter the host's LAN IPv4 address in
+place of `127.0.0.1`. The host accepts TCP connections on the selected port. If Windows
+asks whether the game may receive connections, allow the private network used for the match.
+
+Press **Q** on your turn to leave. A player in the lobby or waiting for a turn can
+close the client with **Ctrl+C**. If a participant disconnects during the match, the
+host closes the room when it detects the loss and saves accepted actions to `replay.txt`.
+Restart the room for a new match.
+
+In local pass-and-play, choose 2, 3, or 4 from the main menu. Press Enter or Space on the
+handover screen to reveal the next player's view.
 
 ## What the model gives you
 
@@ -115,7 +140,10 @@ reads that log:
 
 ```
 seed 42
+player Alice
+player Bob
 choose 0
+choose 1
 play 0 0 F 3 -1
 draw 0 4
 play 1 2 B 1 3
@@ -123,9 +151,9 @@ draw 1 5
 ```
 
 `play <player> <handIndex> <F|B> <x> <y>` and `draw <player> <source>` carry the seat explicitly, so
-multi-player logs need no format change. `applyActions(Game&, lines)` replays them and throws on the
-first forbidden action, which makes the log usable as a regression test: a saved game replays to an
-identical state on every platform, because the only randomness is the seeded shuffle inside `Deck`.
+multiplayer logs retain each seat name in the `player` headers above the first action.
+`applyActions(Game&, lines)` replays the actions and reports the first forbidden action.
+The `replay` command uses the same seed and seat order to rebuild the state.
 
 A UI that wants undo can copy the whole `Game` (`Game` is copyable by design) and keep a stack of
 snapshots. A game of 25 rounds is a few hundred kilobytes at most.
@@ -139,13 +167,13 @@ The model never draws, never reads input, and knows nothing about networks. A fr
 2. **Input** - mapping keys or clicks to `(handIndex, Side, Coordinate)` and to a `DrawSource`.
 3. **Turn handover** - hiding the previous player's hand is the UI's job; the model hands out all
    hands.
-4. **Networking**, if any. The cheapest correct design is to ship actions, not state: the host owns
-   the `Game` and broadcasts the log lines it accepts, and each client replays them. The log is
-   already exactly that message format, and the seeded shuffle makes every client agree.
+4. **Networking.** The host owns `Game`, receives a key from the active connection and renders
+   a separate active or waiting screen for each remote seat. The client displays its assigned
+   screen and submits a key only when that screen is interactive. The [design report](CODE_DESIGN.md)
+   lists the message types.
 
 ## Fairness note for hidden information
 
-The rules layer gives every caller full access to every hand and to the deck contents. A networked
-or hot-seat UI must enforce what a player is allowed to see: their own hand, the centre, both
-boards, deck sizes and scores. Nothing enforces this for you, and any client built on the same
-interface sees whatever the interface chooses to expose.
+The host keeps the full state and private action log. The active view contains the actor's hand
+and objectives. The waiting view contains seat names, scores and turn information. All seats receive
+final scores at the end of the game. The transport is for a trusted LAN and uses plain TCP.

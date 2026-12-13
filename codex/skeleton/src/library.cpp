@@ -13,4 +13,4 @@ const std::vector<std::unique_ptr<Card>>& CardLibrary::getCards() const { return
 
 const std::vector<Objective>& CardLibrary::getObjectives() const { return data::objectives(); }
 
-}   // namespace codex
+}

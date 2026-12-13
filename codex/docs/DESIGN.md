@@ -1,6 +1,6 @@
 # Codex Naturalis —— 设计说明
 
-每节一段陈述，后附一小段代码；补充说明写在代码注释里。
+每节一段陈述，后附一小段代码。代码本身只保留每个类声明前的一行说明。
 
 ## 第 1 章 卡牌族
 
@@ -533,6 +533,24 @@ Game 1 *--- 2 const Objective* 公共目标
 GameBuilder& withFixedOrder(const std::vector<int>& ids);   // 调试用
 ```
 
+### 5.10 精灵卡与难度
+
+`Player` 多一个字段 `std::optional<Kingdom> spirit`，`Game` 多两个布尔：`awaitingSpirit` 表示最后一手已打完、等待声明，`spiritPhase` 表示这一局启用精灵卡。最后一手打完时 `awaitingSpirit` 置真，`finish` 发现还有座位未声明就先返回；`declareSpirit` 记下颜色并重新调用 `finish`。
+
+```cpp
+int Game::getSpiritChooser() const {
+    if (!spiritPhase || !awaitingSpirit) return -1;
+    for (std::size_t i = 0; i < players.size(); ++i) {
+        if (!players[i].isSpiritDone()) return static_cast<int>(i);
+    }
+    return -1;
+}
+```
+
+`finish` 在结算前把声明的界作为一个符号加进该玩家的 `Board::addSpirit`，计分只读 `getVisibleSymbols()`，不感知精灵卡。`spiritPhase` 默认关，自动工具（`dump`、`replay`）不进入声明流程，数字不受影响。
+
+难度只改自动机的起始分：`SoloLevel::Easy` 为 −3、`Normal` 为 0、`Hard` 为 +3，由 `GameBuilder::withSolo` 传入，取牌与资源堆不动。
+
 ## 第 6 章 输入、日志与库
 
 ### 6.1 输入层只做翻译
@@ -662,14 +680,16 @@ private:
     std::vector<Color> colors;
 ```
 
-### 7.4 面板上的目标得分
+### 7.4 面板上的目标进度
 
-侧栏里每张目标卡的右侧写 `已得/满分`，例如 `2/3`：一个数读完，不需要图例，也不与卡名争宽度。已得分来自 `scoreObjective`，与终局结算用的是同一个函数。
+侧栏里每张目标卡的右侧有一条四格进度条，数值来自 `objectiveProgress`：已经结算的分加上"还差一张"的信用，再除以该卡的点数。四格等于四分之一，足够分辨"还没开始"和"快成了"，又不与卡名争宽度。
 
 ```cpp
-const int settled = scoreObjective(*objective, player.getBoard());
-canvas.put(column + 22, row, std::to_string(settled) + "/" + std::to_string(full),
-           settled >= full ? Color::Yellow : Color::Gray);
+const double ratio = objectiveProgress(game, index, *objective) / objective->getPoints();
+const int filled = static_cast<int>(ratio * 4.0 + 0.5);
+std::string bar;
+for (int cell = 0; cell < 4; ++cell) bar += cell < filled ? "\u2588" : "\u2591";
+canvas.put(column + 21, row, bar, filled == 4 ? Color::Yellow : Color::Gray);
 ```
 
 ### 7.5 只重画变化的格
@@ -702,28 +722,7 @@ main 1 *--- 1 Canvas
 main 1 *--- 1 Terminal
 ```
 
-### 7.8 面板上的符号计数
-
-玩家拥有的符号就是棋盘上仍可见的符号：`Board::visible` 在落子时加上新牌露出的角、减去被压住的邻居角，面板每次重画直接读它，因此落子后的下一帧自然是新数，不需要缓存也不需要回合钩子。每组占四格——图标、空、数字、空，因为终端里一个图标通常占两格，数字压在它尾巴上字就没了。
-
-```cpp
-const SymbolCounts& owned = player.getBoard().getVisibleSymbols();
-canvas.put(cell, row, symbolIcon(symbol), symbolColor(symbol));
-canvas.put(cell + 2, row, std::to_string(owned.getCount(symbol)), Color::White);
-```
-
-### 7.9 三个非对局画面
-
-开局、换人和等待各有一帧，与对局帧共用同一个 `Canvas`：`renderMenu` 画主菜单，`renderHandoff` 提示把键盘交给下一位，`renderWaiting` 在对局尚未开始时说明在等谁。三帧都用 `setClip` 限定在框内，越界字符不落到框外。
-
-```cpp
-void renderMenu(Canvas& canvas, bool help = false);
-void renderHandoff(const std::string& name, Canvas& canvas);
-void renderWaiting(const Game& game, int activeSeat, Canvas& canvas);
-std::string_view phaseControls(const Game& game, const Session& session);
-```
-
-### 7.10 扩展
+### 7.8 扩展
 
 新增一块界面区域只改 `Layout` 的构造；换配色只改 `Color` 与 `ansiColor`；换终端库只需重写 `Terminal` 三个方法，`render` 与 `Canvas` 不动。
 

@@ -1,5 +1,5 @@
 @echo off
-rem Builds bin\codex.exe, a single self-contained binary.
+rem Builds the terminal game.
 rem Needs only the MSVC command line tools; no CMake, no extra runtime DLLs.
 
 setlocal
@@ -20,6 +20,7 @@ pushd "%ROOT%"
 
 cl /nologo /std:c++17 /EHsc /W4 /utf-8 /MT /O2 /I skeleton\include ^
    skeleton\src\*.cpp /Fe:bin\codex.exe /Fo:obj\
+
 
 set "RESULT=%ERRORLEVEL%"
 popd

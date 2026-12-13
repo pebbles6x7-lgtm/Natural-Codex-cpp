@@ -1,7 +1,5 @@
 #pragma once
 
-// Value types. Nothing here depends on the rest of the project.
-
 #include <array>
 #include <cstdint>
 #include <iosfwd>
@@ -10,10 +8,7 @@
 
 namespace codex {
 
-// exception
-
-// Thrown when a player asks for something the rules do not allow. The message
-// is written for the player and shown as is.
+// Exception: a rule that was broken, carried as text
 class Exception {
 public:
     explicit Exception(std::string info);
@@ -23,11 +18,6 @@ private:
     std::string info;
 };
 
-// enums
-
-// Kingdom and Object reuse the Symbol values, so converting is a plain cast and the
-// counts array is indexed directly. Symbol: -1 hidden, 0 empty, 1..4 kingdoms,
-// 5..7 objects.
 enum class Symbol : std::int8_t {
     Hidden = -1,
     None = 0,
@@ -45,9 +35,6 @@ enum class Object : std::int8_t { Feather = 5, Potion = 6, Scroll = 7 };
 
 enum class Side : std::uint8_t { Front = 0, Back = 1 };
 
-// The number is the index into kOffsets, so the order matters.
-//   0 top left    1 top right
-//   2 bottom left 3 bottom right
 enum class CornerPosition : std::uint8_t {
     TopLeft = 0,
     TopRight = 1,
@@ -59,7 +46,8 @@ enum class CardKind : std::uint8_t { Resource = 0, Gold = 1, Starter = 2 };
 
 enum class GameMode : std::uint8_t { Multi = 0, Solo = 1 };
 
-// How an objective counts. The symbols it needs are stored on the card itself.
+enum class SoloLevel : std::uint8_t { Easy = 0, Normal = 1, Hard = 2 };
+
 enum class ObjectiveKind : std::uint8_t {
     Diagonal = 0,
     Elbow = 1,
@@ -68,9 +56,6 @@ enum class ObjectiveKind : std::uint8_t {
     ObjectPairs = 4,
 };
 
-// Fixed and PerCoveredCorner first, then the three object variants in the same
-// order as Object, so "which object" is an offset from PerFeather.
-// The orientation of a pattern, taken straight from the card data.
 enum class Direction : std::uint8_t {
     None = 0,
     BottomRightCorner = 1,
@@ -89,7 +74,6 @@ enum class GoldScoring : std::uint8_t {
     PerScroll = 4,
 };
 
-// The four face up slots come first so they index the centre array directly.
 enum class DrawSource : std::uint8_t {
     LeftResource = 0,
     LeftGold = 1,
@@ -119,8 +103,7 @@ std::string_view toString(Symbol s);
 std::string_view toString(Kingdom k);
 std::string_view toString(Object o);
 
-// geometry
-
+// Coordinate: a logical cell of the board
 class Coordinate {
 public:
     constexpr Coordinate(int x, int y);
@@ -136,7 +119,6 @@ private:
     int y;
 };
 
-// A point has no natural order; this one exists only for containers, x first.
 struct CoordinateLess {
     constexpr bool operator()(const Coordinate& a, const Coordinate& b) const;
 };
@@ -164,17 +146,16 @@ constexpr bool CoordinateLess::operator()(const Coordinate& a, const Coordinate&
 using Offset = Coordinate;
 
 inline constexpr std::array<Offset, 4> kOffsets = {
-    Offset{-1, -1},   // 0 top left
-    Offset{+1, -1},   // 1 top right
-    Offset{-1, +1},   // 2 bottom left
-    Offset{+1, +1},   // 3 bottom right
+    Offset{-1, -1},
+    Offset{+1, -1},
+    Offset{-1, +1},
+    Offset{+1, +1},
 };
 
 inline constexpr Offset offsetOf(CornerPosition p) {
     return kOffsets[static_cast<int>(p)];
 }
 
-// Row major numbering with two columns: the opposite corner is 3 - p.
 inline constexpr CornerPosition opposite(CornerPosition p) {
     return static_cast<CornerPosition>(3 - static_cast<int>(p));
 }
@@ -186,9 +167,7 @@ inline constexpr CornerPosition cornerOf(Offset o) {
     return CornerPosition::TopLeft;
 }
 
-// symbol bag
-
-// One slot per Symbol value; slot 0 is the empty corner and stays zero.
+// SymbolCounts: how many symbols of each kind are visible
 class SymbolCounts {
 public:
     SymbolCounts();
@@ -212,4 +191,4 @@ private:
 std::ostream& operator<<(std::ostream& out, const Coordinate& c);
 std::ostream& operator<<(std::ostream& out, const SymbolCounts& s);
 
-}   // namespace codex
+}

@@ -26,25 +26,18 @@ namespace {
 constexpr int kCanvasWidth = 100;
 constexpr int kCanvasHeight = 30;
 
-// Card geometry, in characters: nine wide, three tall, one column of overlap.
 constexpr int kCardWidth = 9;
 constexpr int kCardHeight = 3;
-// A card is three cells by three cells, drawn three columns and one row per cell.
-// Two neighbouring cells are one step apart, so a step is six columns and two rows
-// and the cards share exactly one cell.
+
 constexpr int kPitchX = 6;
 constexpr int kPitchY = 2;
-// A slot is a frame around a nine wide card, plus one free column for its number.
+
 constexpr int kSlotPitch = 15;
-// A region prints its name first, so the first card starts after the label.
+
 constexpr int kFirstSlotColumn = 10;
 
-// The frame keeps one free column on each side of the card, so a neighbour or a
-// shifted glyph can never cut into it.
 constexpr int kFrameMargin = 2;
 
-// Inside a card, in columns and rows. The bar stops one column short of each
-// corner so that an icon survives a neighbour overlapping it.
 constexpr int kCornerLeft = 0;
 constexpr int kCornerRight = kCardWidth - 1;
 constexpr int kBarFirst = 3;
@@ -53,8 +46,6 @@ constexpr int kValueColumn = 4;
 constexpr int kMiddleRow = 1;
 constexpr int kBottomRow = 2;
 
-// The side panel is the one region with a fixed width, because it holds a box of
-// a fixed size.
 constexpr int kPanelWidth = 26;
 constexpr int kFactBoxWidth = 21;
 constexpr int kFactBoxHeight = 5;
@@ -141,22 +132,15 @@ const char* kindName(CardKind kind) {
     return "";
 }
 
-// Nine by three: an icon in each corner, pushed out to the edge of the card, the
-// kingdom on the edges and the kind plus value in the middle. The body and the icons
-// are two passes: a card's body is opaque, but a blank corner must not erase the icon
-// printed on the card underneath it.
-void drawCardBody(Canvas& canvas, int column, int row, const Card& card, Side side) {
+void drawCard(Canvas& canvas, int column, int row, const Card& card, Side side) {
     const Color kingdom = kingdomColor(card.getKingdom());
 
-    // A card is opaque: it hides whatever was drawn under it, including frames.
     for (int r = 0; r < kCardHeight; ++r) {
         for (int c = 0; c < kCardWidth; ++c) {
             canvas.put(column + c, row + r, " ", Color::Default);
         }
     }
 
-    // The outline is broken on purpose: one blank column between a corner and the
-    // body, so a corner stays readable even when a neighbour sits right next to it.
     for (int c = kBarFirst; c <= kBarLast; ++c) {
         canvas.put(column + c, row, "\u2588", kingdom);
         canvas.put(column + c, row + kBottomRow, "\u2588", kingdom);
@@ -164,18 +148,6 @@ void drawCardBody(Canvas& canvas, int column, int row, const Card& card, Side si
     canvas.put(column, row + kMiddleRow, "\u2588", kingdom);
     canvas.put(column + kCardWidth - 1, row + kMiddleRow, "\u2588", kingdom);
 
-    // Only the front carries a value; a card played face down scores nothing.
-    if (side == Side::Front && card.getKind() != CardKind::Starter) {
-        canvas.put(column + kValueColumn, row + kMiddleRow, std::to_string(card.getPoints()),
-                   card.getKind() == CardKind::Gold ? Color::Yellow : Color::White);
-    }
-}
-
-void drawCardIcons(Canvas& canvas, int column, int row, const Card& card, Side side) {
-    const Color kingdom = kingdomColor(card.getKingdom());
-
-    // The outer cell of a corner touches the edge, the inner one stays empty so
-    // the icon never sits against the body of the card.
     struct Corner {
         CornerPosition position;
         int outer;
@@ -194,16 +166,16 @@ void drawCardIcons(Canvas& canvas, int column, int row, const Card& card, Side s
         if (symbol == Symbol::Hidden) {
             canvas.put(column + first, row + corner.row, "\u2588\u2588", kingdom);
         } else if (symbol != Symbol::None) {
-            // An empty corner draws nothing, so a neighbour's icon underneath survives.
+
             canvas.put(column + corner.outer, row + corner.row, symbolIcon(symbol),
                        symbolColor(symbol));
         }
     }
-}
 
-void drawCard(Canvas& canvas, int column, int row, const Card& card, Side side) {
-    drawCardBody(canvas, column, row, card, side);
-    drawCardIcons(canvas, column, row, card, side);
+    if (side == Side::Front && card.getKind() != CardKind::Starter) {
+        canvas.put(column + kValueColumn, row + kMiddleRow, std::to_string(card.getPoints()),
+                   card.getKind() == CardKind::Gold ? Color::Yellow : Color::White);
+    }
 }
 
 void drawBox(Canvas& canvas, int column, int row, int width, int height, Color color) {
@@ -302,8 +274,6 @@ void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session
                    "\u00b7", Color::Gray);
     }
 
-    // The frame is drawn first and tight: the cards above it cover whatever it
-    // would have cut into, so a neighbour never loses a cell to the selection.
     if (session.getPhase() == Phase::Observe) {
         for (const PlacedCard& placed : board.getCards()) {
             if (placed.getCard() != focused) continue;
@@ -313,19 +283,11 @@ void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session
         }
     }
 
-    // Two passes over the same placement order: every body first, then every icon, so
-    // a card whose corner is empty lets the icon printed underneath stay visible while
-    // the symbol still stops counting.
     for (const PlacedCard& placed : board.getCards()) {
-        drawCardBody(canvas, boardColumn(origin, placed.getPosition()),
-                     boardRow(origin, placed.getPosition()), *placed.getCard(), placed.getSide());
-    }
-    for (const PlacedCard& placed : board.getCards()) {
-        drawCardIcons(canvas, boardColumn(origin, placed.getPosition()),
-                      boardRow(origin, placed.getPosition()), *placed.getCard(), placed.getSide());
+        drawCard(canvas, boardColumn(origin, placed.getPosition()),
+                 boardRow(origin, placed.getPosition()), *placed.getCard(), placed.getSide());
     }
 
-    // Brackets around the middle cell: the only part of a card no neighbour can cover.
     if (hint.hasPlacement) {
         const int column = boardColumn(origin, hint.position) + kBarFirst;
         const int row = boardRow(origin, hint.position) + kMiddleRow;
@@ -333,14 +295,13 @@ void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session
         canvas.put(column + 2, row, "]", Color::Yellow);
     }
 
-    // The card itself goes last: seeing it on the board is the whole point of the preview.
     if (session.getPhase() == Phase::Place) {
         const Card* card = player.getHandCard(session.getHandIndex());
         if (card != nullptr) {
             const int column = boardColumn(origin, session.getCursor());
             const int row = boardRow(origin, session.getCursor());
             drawCard(canvas, column, row, *card, session.getSide());
-            // Brackets say the card is not down yet; the value stays readable between them.
+
             canvas.put(column + kBarFirst, row + kMiddleRow, "[", Color::White);
             canvas.put(column + kBarFirst + 2, row + kMiddleRow, "]", Color::White);
         }
@@ -348,7 +309,6 @@ void drawBoard(Canvas& canvas, const Rect& area, const Game& game, const Session
     canvas.resetClip();
 }
 
-// The centre slot the player is drawing from, or -1 outside the draw phase.
 int activeSource(const Session& session) {
     const int source = static_cast<int>(session.getDrawSource());
     return session.getPhase() == Phase::Draw && source < 4 ? source : -1;
@@ -369,7 +329,6 @@ void drawRow(Canvas& canvas, const Layout& layout, const Rect& area, const char*
     }
 }
 
-// What the card face cannot show: the gold cost and the scoring rule.
 const char* scoringText(GoldScoring scoring) {
     switch (scoring) {
         case GoldScoring::Fixed:            return "points";
@@ -381,7 +340,6 @@ const char* scoringText(GoldScoring scoring) {
     return "";
 }
 
-// The lines that describe a card: what it is, what it costs, how it scores.
 std::vector<std::string> factLines(const Card& card) {
     std::vector<std::string> lines;
     std::string title = kindName(card.getKind());
@@ -439,9 +397,6 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
     canvas.put(column, row + 3, phase, Color::Cyan);
     row += 4;
 
-    // What the player owns right now: the symbols still uncovered on the board. It is
-    // read from the board instead of being accumulated, so placing a card or covering a
-    // corner shows up in the frame drawn after the move.
     canvas.put(column, row, "symbols", Color::Gray);
     ++row;
     const SymbolCounts& owned = player.getBoard().getVisibleSymbols();
@@ -450,11 +405,9 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
         int cell = column;
         for (int index = start; index <= last; ++index) {
             const Symbol symbol = static_cast<Symbol>(index);
-            // Four cells per symbol: the glyph occupies two on most terminals, so the
-            // count sits two cells right and the glyph keeps its tail.
             canvas.put(cell, row, symbolIcon(symbol), symbolColor(symbol));
-            canvas.put(cell + 2, row, std::to_string(owned.getCount(symbol)), Color::White);
-            cell += 4;
+            canvas.put(cell + 1, row, std::to_string(owned.getCount(symbol)), Color::White);
+            cell += 3;
         }
         ++row;
     }
@@ -477,7 +430,7 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
     }
     for (const Objective* objective : objectives) {
         if (objective == nullptr) continue;
-        // An objective that names no item counts all of them, and items are yellow.
+
         const ObjectiveShape shape = shapeOf(*objective);
         const Symbol first = shape.first == Symbol::None ? Symbol::Feather : shape.first;
         const Symbol second = shape.second == Symbol::None ? first : shape.second;
@@ -486,18 +439,18 @@ void drawSidePanel(Canvas& canvas, const Rect& area, const Game& game,
         canvas.put(column + 3, row, objective->getName(),
                    objective == player.getSecretObjective() ? Color::Yellow : Color::White);
 
-        // What this objective pays right now over what it can pay: one number to read,
-        // and a fixed column keeps the three of them aligned.
-        const int settled = scoreObjective(*objective, player.getBoard());
-        const int full = objective->getPoints();
-        canvas.put(column + 22, row, std::to_string(settled) + "/" + std::to_string(full),
-                   settled >= full ? Color::Yellow : Color::Gray);
+        const double progress = objectiveProgress(game, session.getPlayerIndex(), *objective);
+        const double target = static_cast<double>(objective->getPoints());
+        const double ratio = target > 0.0 ? (progress < 0.0 ? 0.0 : (progress > target ? 1.0 : progress / target)) : 0.0;
+        const int filled = static_cast<int>(ratio * 4.0 + 0.5);
+        std::string bar;
+        for (int cell = 0; cell < 4; ++cell) bar += cell < filled ? "\u2588" : "\u2591";
+
+        canvas.put(column + 21, row, bar, filled == 4 ? Color::Yellow : Color::Gray);
         ++row;
     }
 }
 
-// Both overlays open the same way: a key hint on the first row, a title below the
-// board. Returns the row the body starts on.
 int drawOverlayTitle(Canvas& canvas, const Layout& layout, const std::string& hint,
                      const std::string& title) {
     canvas.put(0, 0, hint, Color::Gray);
@@ -506,7 +459,6 @@ int drawOverlayTitle(Canvas& canvas, const Layout& layout, const std::string& hi
     return row + 2;
 }
 
-// The two secret objectives on offer; the player keeps one of them.
 void drawChoice(Canvas& canvas, const Layout& layout, const Game& game) {
     const Player& chooser =
         game.getPlayers()[static_cast<std::size_t>(game.getSecretChooser())];
@@ -524,7 +476,6 @@ void drawChoice(Canvas& canvas, const Layout& layout, const Game& game) {
     }
 }
 
-// Final scores, the opponent included.
 void drawResult(Canvas& canvas, const Layout& layout, const Game& game) {
     int row = drawOverlayTitle(canvas, layout, "CODEX NATURALIS / RESULTS", "Final scores");
 
@@ -549,9 +500,7 @@ void drawResult(Canvas& canvas, const Layout& layout, const Game& game) {
     canvas.put(0, row + 1, caption + winners, Color::Cyan);
 }
 
-}   // namespace
-
-// layout
+}
 
 Rect::Rect(int column, int row, int width, int height)
     : column(column), row(row), width(width), height(height) {}
@@ -564,8 +513,6 @@ int Rect::getWidth() const { return width; }
 
 int Rect::getHeight() const { return height; }
 
-// The board keeps the top left, the panel the top right, the centre and the hand
-// the two rows underneath, and the message one row above the bottom edge.
 Layout::Layout(int columns, int rows)
     : board(0, 1, columns - kPanelWidth, rows - 14),
       panel(columns - kPanelWidth, 1, kPanelWidth, rows - 14),
@@ -586,8 +533,6 @@ int Layout::getMessageRow() const { return messageRow; }
 int Layout::getSlotColumn(int index) const {
     return kFirstSlotColumn + index * kSlotPitch;
 }
-
-// canvas
 
 Canvas::Canvas(int columns, int rows)
     : columns(columns),
@@ -664,9 +609,7 @@ std::string Canvas::toAnsi(const Canvas& previous) const {
                 && previous.colors[index] == colors[index]) {
                 continue;
             }
-            // Every cell is placed by an absolute move. Tracking the cursor would be one
-            // escape shorter, but a glyph the terminal draws wider than one cell would then
-            // push the rest of the row, and the leftovers of the previous frame would stay.
+
             out += "\x1b[" + std::to_string(row + 1) + ';' + std::to_string(column + 1) + 'H';
             if (colors[index] != cursorColor) {
                 out += ansiColor(colors[index]);
@@ -689,8 +632,6 @@ void Canvas::print(std::ostream& out) const {
         out << line << '\n';
     }
 }
-
-// terminal
 
 Terminal::Terminal() : previous(0, 0) {
 #ifdef _WIN32
@@ -789,8 +730,7 @@ char Terminal::readKey() {
 }
 
 void Terminal::draw(const Canvas& canvas) {
-    // A resized canvas leaves the old frame on screen, so the first one after a
-    // resize is painted over a cleared screen.
+
     if (canvas.getColumns() != previous.getColumns() || canvas.getRows() != previous.getRows()) {
         std::cout << "\x1b[2J";
     }
@@ -799,8 +739,6 @@ void Terminal::draw(const Canvas& canvas) {
 }
 
 void Terminal::restore() { std::cout << "\x1b[0m" << std::flush; }
-
-// renderer
 
 void renderMenu(Canvas& canvas, bool help) {
     canvas.clear();
@@ -882,12 +820,10 @@ void render(const Game& game, const Session& session, Canvas& canvas) {
 
     const Player& player =
         game.getPlayers()[static_cast<std::size_t>(session.getPlayerIndex())];
-    // One highlight per phase: the observe cursor, or the slot the player is acting on.
+
     const bool observing = session.getPhase() == Phase::Observe;
     const Card* focused = observing ? session.getFocusedCard(game) : nullptr;
 
-    // The hint is advice for the untouched turn; once a card is being placed the
-    // cursor is the only marker on the board.
     Recommendation hint;
     if (session.getHint() && session.getPhase() != Phase::Place) {
         hint = recommend(game, session.getPlayerIndex());
@@ -905,7 +841,7 @@ void render(const Game& game, const Session& session, Canvas& canvas) {
     drawRow(canvas, layout, layout.getCentre(), "centre", game.getCentre().data(), 4,
             activeSource(session), Side::Front, focused,
             session.getPhase() == Phase::Draw ? hintedSlot : -1);
-    // The hand shows the side the player would place with, so flipping is visible there too.
+
     int handActive = observing ? -1 : session.getHandIndex();
     if (observing) {
         for (int i = 0; i < player.getHandSize(); ++i) {
@@ -917,4 +853,4 @@ void render(const Game& game, const Session& session, Canvas& canvas) {
     drawSidePanel(canvas, layout.getPanel(), game, session);
 }
 
-}   // namespace codex
+}

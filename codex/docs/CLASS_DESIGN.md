@@ -1,7 +1,7 @@
 # Codex Naturalis —— 类设计
 
-本文只讲**代码现在的样子**，不含渲染层（`view.hpp` / `view.cpp`）。
-每一项都能在头文件里找到对应声明；改代码时请同步改这里。
+本文说明规则模型、输入控制和回放设计。
+[当前实现说明书](CODE_DESIGN.md) 和 [UML 类图](CODE_DESIGN_UML.svg) 补充终端界面与联机的类关系。
 
 ---
 
@@ -43,10 +43,11 @@
 | `skeleton/include/types.hpp` / `src/types.cpp` | 215 / 102 | 值类型与枚举，不 include 项目内任何头 |
 | `skeleton/include/model.hpp` / `src/model.cpp` | 371 / 885 | 规则：卡、棋盘、玩家、回合 |
 | `skeleton/include/control.hpp` / `src/control.cpp` | 65 / 246 | 按键 → 状态转移 |
-| `skeleton/include/record.hpp` / `src/record.cpp` | 39 / 110 | 动作日志与重放 |
+| `skeleton/include/record.hpp` / `src/record.cpp` | — | 带座位信息的动作日志与重放 |
 | `skeleton/include/library.hpp` / `src/library.cpp` | 27 / 16 | 单例：卡表与目标表 |
 | `skeleton/include/data.hpp` | 130 | 由 `tools/gen_data.py` 生成的静态表 |
-| `skeleton/src/main.cpp` | 168 | 模式分派 |
+| `skeleton/include/lan.hpp` / `src/lan.cpp` | — | 房间、座位与 TCP 消息 |
+| `skeleton/src/main.cpp` | — | 模式分派、终端菜单和对局循环 |
 
 规则层的依赖方向不可逆：`model` 不认识终端，`types` 不认识任何项目头文件。
 
@@ -493,11 +494,12 @@ public:
     const std::vector<std::string>& getLines() const;
     bool save(const std::string& path) const;
 };
-bool loadActions(const std::string& path, std::uint32_t& seed, std::vector<std::string>& lines);
+bool loadActions(const std::string& path, std::uint32_t& seed,
+                 std::vector<std::string>& lines, std::vector<std::string>* players = nullptr);
 std::string applyActions(Game& game, const std::vector<std::string>& lines);
 ```
 
-日志格式（每行一条）：
+日志格式每行一条。多人对局在种子行后按座位顺序写 `player <name>`，旧单人日志仍可读取。
 
 ```
 seed 12345
@@ -526,7 +528,7 @@ private:
 };
 ```
 
-单例，第一次调用时构造 102 张卡与 16 张目标，全进程一份。
+单例，提供全进程共享的 86 张游戏牌与 16 个目标。
 `GameBuilder` 收下它的表——**`model` 不直接认识 `data`**，测试可以传一小份自造牌表。
 
 ---
@@ -537,12 +539,16 @@ private:
 
 | 参数 | 行为 |
 |---|---|
-| （无） | 交互式终端游戏：`Terminal` + `Session` + `view` |
+| （无） | 主界面，可选择单人、同机多人、创建房间或加入房间 |
+| `solo` / `multi` | 直接启动单人局或两人热座 |
+| `host SEATS NAME [PORT]` | 主机监听并作为第一位玩家参赛 |
+| `join IPv4 NAME [PORT]` | 远程座位加入房间 |
 | `dump` | 自动下完一局并把动作日志写到 `replay.txt` |
 | `replay` | 读 `replay.txt` 重放，打印谁赢 |
-| `frame` | 渲染一帧到标准输出，用于截图与版面检查 |
+| `frame` / `frame menu` | 输出棋盘或主菜单布局，用于截图与版面检查 |
+| `glyphs` | 打印符号表（调试用） |
 
-`tools/` 下面还有一个独立的游戏入口，其余是数据生成与打包脚本。
+`tools/` 下面还有一个独立的游戏入口，其余是数据生成与渲染原型。
 
 | 程序 | 用途 |
 |---|---|
@@ -615,12 +621,7 @@ private:
 
 ## 12. 范围与验证
 
-本版本交付：单人（Tybor 自动机）与 2–4 人热座、开局菜单与玩家配置、五族目标计分、
-秘密目标二选一、动作日志与重放、`frame` 单帧渲染。
-
-验证方式：`bin\codex.exe replay` 重建整局并给出赢家；`bin\codex.exe frame` 渲染一帧，
-用于比对版面与截图；重放的动作条数与日志行数一致，末帧与当场画面一致。
-
-保留的扩展点：图形界面与单人难度档位。`render` 只写 `Canvas` 缓冲，换界面不需要改动规则层。
-
-暂用固定输出守住回归：`replay` 的赢家、`frame` 的末帧、重放的动作条数。
+当前版本提供单人（Tybor 自动机）、2–4 人热座及 LAN 对局。主机保有完整规则状态，
+只向当前座位发送私有画面。`Session` 路由输入，`Recorder` 按序保留成功执行的动作。
+`bin\codex.exe replay` 从日志重建对局，`bin\codex.exe frame` 可检查棋盘布局。
+已用回环地址完成两人、三人和四人联机对局及回放，详见[实现说明书](CODE_DESIGN.md)。

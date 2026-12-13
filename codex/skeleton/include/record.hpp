@@ -1,8 +1,5 @@
 #pragma once
 
-// Whole game action log. The same seed and the same lines rebuild the same game,
-// so a file is a complete record of a session.
-
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -11,13 +8,16 @@
 
 namespace codex {
 
+// Recorder: the action log: seed and commands, enough to rebuild the game
 class Recorder {
 public:
-    explicit Recorder(std::uint32_t seed, std::vector<std::string> players = {});
+    explicit Recorder(std::uint32_t seed, std::vector<std::string> players = {},
+                      int level = -1);
 
     void recordPlay(int player, int handIndex, Side side, Coordinate position);
     void recordDraw(int player, DrawSource source);
     void recordChoice(int optionIndex);
+    void recordSpirit(int player, std::optional<Kingdom> kingdom);
 
     const std::vector<std::string>& getLines() const;
 
@@ -26,15 +26,14 @@ public:
 private:
     std::uint32_t seed;
     std::vector<std::string> players;
+    int level;
     std::vector<std::string> lines;
 };
 
-// False when the file cannot be read.
 bool loadActions(const std::string& path, std::uint32_t& seed,
-                 std::vector<std::string>& lines, std::vector<std::string>* players = nullptr);
+                 std::vector<std::string>& lines, std::vector<std::string>* players = nullptr,
+                 int* level = nullptr);
 
-// Applies every action in order. Empty string on success, otherwise the message
-// of the first action that failed.
 std::string applyActions(Game& game, const std::vector<std::string>& lines);
 
-}   // namespace codex
+}

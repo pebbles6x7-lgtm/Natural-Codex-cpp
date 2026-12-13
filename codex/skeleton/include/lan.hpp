@@ -13,7 +13,7 @@ constexpr int kPlayRows = 30;
 
 class Canvas;
 
-// Seat zero uses the host keyboard. All other seats are bound to a connection.
+// LanRoom: a room shared over TCP: seats, per-seat views, remote keys
 class LanRoom {
 public:
     LanRoom(std::uint16_t port, std::string hostName, int seats);
@@ -34,4 +34,4 @@ private:
 bool validPlayerName(const std::string& name);
 int joinLan(const std::string& address, std::uint16_t port, const std::string& name);
 
-} // namespace codex
+}
