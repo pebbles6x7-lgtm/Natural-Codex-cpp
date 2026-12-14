@@ -181,7 +181,13 @@ DrawSource chooseDraw(const Game& game, const Plan& plan) {
 
 }
 
-Recommendation recommend(const Game& game, int playerIndex, const Weights& weights) {
+Advisor::~Advisor() {}
+
+GreedyAdvisor::GreedyAdvisor(const Weights& weights) : weights(weights) {}
+
+const Weights& GreedyAdvisor::getWeights() const { return weights; }
+
+Recommendation GreedyAdvisor::suggest(const Game& game, int playerIndex) const {
     const std::vector<const Objective*> objectives = objectivesOf(game, playerIndex, true);
     const Plan plan = makePlan(objectives);
 
@@ -213,7 +219,7 @@ Recommendation recommend(const Game& game, int playerIndex, const Weights& weigh
     return out;
 }
 
-std::vector<ScoredMove> recommendAll(const Game& game, int playerIndex, const Weights& weights) {
+std::vector<ScoredMove> GreedyAdvisor::rank(const Game& game, int playerIndex) const {
     std::vector<ScoredMove> moves;
     if (game.getTurnState() == TurnState::Draw) return moves;
 
@@ -231,7 +237,7 @@ std::vector<ScoredMove> recommendAll(const Game& game, int playerIndex, const We
     return moves;
 }
 
-std::array<double, 4> threatOf(const Game& game, int playerIndex) {
+std::array<double, 4> GreedyAdvisor::threat(const Game& game, int playerIndex) const {
     const Plan plan = makePlan(objectivesOf(game, playerIndex, false));
     std::array<double, 4> scores{};
     for (int slot = 0; slot < 4; ++slot) {
@@ -247,7 +253,7 @@ double objectiveProgress(const Game& game, int playerIndex, const Objective& obj
     return partialOf(objective, player.getBoard(), weights);
 }
 
-int chooseSecret(const Game& game, int playerIndex) {
+int GreedyAdvisor::chooseSecret(const Game& game, int playerIndex) const {
     const std::vector<const Objective*>& options =
         game.getPlayers()[static_cast<std::size_t>(playerIndex)].getSecretOptions();
     int best = 0;
@@ -271,7 +277,7 @@ int chooseSecret(const Game& game, int playerIndex) {
     return best;
 }
 
-std::array<double, 6> drawScores(const Game& game, int playerIndex) {
+std::array<double, 6> GreedyAdvisor::drawScores(const Game& game, int playerIndex) const {
     const Plan plan = makePlan(objectivesOf(game, playerIndex, true));
     std::array<double, 6> out{};
     for (int slot = 0; slot < 4; ++slot) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 
 #include "model.hpp"
 
@@ -13,7 +14,7 @@ struct Weights {
     double near = 0.2;
 };
 
-// Recommendation: what the estimator suggests for the seat that is playing
+// Recommendation: what an advisor suggests for the seat that is playing
 struct Recommendation {
     bool hasPlacement = false;
     int handIndex = 0;
@@ -22,9 +23,7 @@ struct Recommendation {
     DrawSource source = DrawSource::ResourceDeck;
 };
 
-Recommendation recommend(const Game& game, int playerIndex, const Weights& weights = Weights{});
-
-// ScoredMove: one candidate placement with the value the estimator gave it
+// ScoredMove: one candidate placement with the value the advisor gave it
 struct ScoredMove {
     int handIndex = 0;
     Side side = Side::Front;
@@ -32,16 +31,44 @@ struct ScoredMove {
     double score = 0.0;
 };
 
-std::vector<ScoredMove> recommendAll(const Game& game, int playerIndex,
-                                     const Weights& weights = Weights{});
+// Advisor: turns a position into a suggestion; the seat's own information only
+class Advisor {
+public:
+    virtual ~Advisor();
 
-std::array<double, 4> threatOf(const Game& game, int playerIndex);
+    virtual Recommendation suggest(const Game& game, int playerIndex) const = 0;
+
+    virtual std::vector<ScoredMove> rank(const Game& game, int playerIndex) const = 0;
+
+    virtual std::array<double, 6> drawScores(const Game& game, int playerIndex) const = 0;
+
+    virtual std::array<double, 4> threat(const Game& game, int playerIndex) const = 0;
+
+    virtual int chooseSecret(const Game& game, int playerIndex) const = 0;
+};
+
+// GreedyAdvisor: one-step evaluation of every legal placement, weighted by Weights
+class GreedyAdvisor : public Advisor {
+public:
+    explicit GreedyAdvisor(const Weights& weights = Weights{});
+
+    Recommendation suggest(const Game& game, int playerIndex) const override;
+
+    std::vector<ScoredMove> rank(const Game& game, int playerIndex) const override;
+
+    std::array<double, 6> drawScores(const Game& game, int playerIndex) const override;
+
+    std::array<double, 4> threat(const Game& game, int playerIndex) const override;
+
+    int chooseSecret(const Game& game, int playerIndex) const override;
+
+    const Weights& getWeights() const;
+
+private:
+    Weights weights;
+};
 
 double objectiveProgress(const Game& game, int playerIndex, const Objective& objective,
                          const Weights& weights = Weights{});
-
-int chooseSecret(const Game& game, int playerIndex);
-
-std::array<double, 6> drawScores(const Game& game, int playerIndex);
 
 }

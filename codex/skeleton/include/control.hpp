@@ -1,11 +1,13 @@
 #pragma once
 
 #include <iosfwd>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "model.hpp"
+#include "recommend.hpp"
 #include "record.hpp"
 
 namespace codex {
@@ -23,6 +25,8 @@ public:
     DrawSource getDrawSource() const;
     bool getHint() const;
 
+    const Advisor& getAdvisor() const;
+
     const Card* getFocusedCard(const Game& game) const;
     const Objective* getFocusedObjective(const Game& game) const;
 
@@ -33,6 +37,9 @@ public:
     std::string handleKey(char key, Game& game, Recorder& recorder);
 
 private:
+
+    std::shared_ptr<const Advisor> advisor;
+
     void moveFocus(const Game& game, int delta);
 
     std::pair<const Card*, const Objective*> focusAt(const Game& game) const;

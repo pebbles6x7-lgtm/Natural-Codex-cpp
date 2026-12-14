@@ -826,7 +826,7 @@ void render(const Game& game, const Session& session, Canvas& canvas) {
 
     Recommendation hint;
     if (session.getHint() && session.getPhase() != Phase::Place) {
-        hint = recommend(game, session.getPlayerIndex());
+        hint = session.getAdvisor().suggest(game, session.getPlayerIndex());
     }
     const int hintedHand = hint.hasPlacement ? hint.handIndex : -1;
     const int hintedSlot = hint.hasPlacement || session.getPhase() != Phase::Draw

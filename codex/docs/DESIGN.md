@@ -606,13 +606,18 @@ std::string applyActions(Game& game, const std::vector<std::string>& lines);
 
 ### 6.6 提示用的估值
 
-`recommend.hpp` 用 `Game` 的公开接口给每一个候选落子打分：`recommendAll` 列出所有候选与分数，`recommend` 取最高分，`drawScores` 给六个抽牌来源打分，`threatOf` 看对手拿了什么。权重集中在 `Weights` 三个系数里，改一处即可调整风格。
+`recommend.hpp` 用 `Game` 的公开接口给每一个候选落子打分。建议器是一个接口加一个实现：`Advisor` 声明五个查询，`GreedyAdvisor` 按 `Weights` 的三个系数做一步评估。`Session` 持有一个 `shared_ptr<const Advisor>`，换估计器不动调用方。
 
 ```cpp
-Recommendation recommend(const Game& game, int playerIndex, const Weights& weights = {});
-std::vector<ScoredMove> recommendAll(const Game& game, int playerIndex, const Weights& = {});
-std::array<double, 6> drawScores(const Game& game, int playerIndex);
+class Advisor {
+public:
+    virtual Recommendation suggest(const Game&, int) const = 0;
+    virtual std::vector<ScoredMove> rank(const Game&, int) const = 0;
+    virtual std::array<double, 6> drawScores(const Game&, int) const = 0;
+};
 ```
+
+只有一个实现，所以没有工厂也没有枚举：`GreedyAdvisor` 直接在 `Session` 的构造处创建。
 
 ### 6.7 `CardLibrary` 是唯一的单例
 

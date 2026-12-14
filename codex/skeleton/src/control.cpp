@@ -70,9 +70,12 @@ Session::Session()
       focus(0),
       cursor(0, 0),
       sourceIndex(0),
-      hint(false) {}
+      hint(false),
+      advisor(std::make_shared<GreedyAdvisor>()) {}
 
 Phase Session::getPhase() const { return phase; }
+
+const Advisor& Session::getAdvisor() const { return *advisor; }
 
 int Session::getPlayerIndex() const { return playerIndex; }
 
