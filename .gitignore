@@ -29,3 +29,9 @@ dist/
 
 # Report drafts, not part of the code archive
 报告/
+
+# Local workspace material, not part of the deliverable
+ai/
+archive/
+*.zip
+*.py

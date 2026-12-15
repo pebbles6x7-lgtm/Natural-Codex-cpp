@@ -32,9 +32,9 @@ void Recorder::recordChoice(int optionIndex) {
     lines.push_back("choose " + std::to_string(optionIndex));
 }
 
-void Recorder::recordSpirit(int player, std::optional<Kingdom> kingdom) {
+void Recorder::recordSpirit(int player, Kingdom kingdom) {
     lines.push_back("spirit " + std::to_string(player) + ' ' +
-                    (kingdom ? std::to_string(static_cast<int>(*kingdom)) : std::string("none")));
+                    std::to_string(static_cast<int>(kingdom)));
 }
 
 const std::vector<std::string>& Recorder::getLines() const { return lines; }
@@ -111,17 +111,12 @@ std::string applyActions(Game& game, const std::vector<std::string>& lines) {
             }
         } else if (kind == "spirit") {
             int player = 0;
-            std::string kingdom;
+            int kingdom = 0;
             in >> player >> kingdom;
             if (!in) return "malformed line: " + line;
             try {
-                if (kingdom == "none") {
-                    game.skipSpirit();
-                } else {
-                    const int value = std::stoi(kingdom);
-                    if (!isKingdom(static_cast<Symbol>(value))) return "bad kingdom: " + line;
-                    game.declareSpirit(static_cast<Kingdom>(value));
-                }
+                if (!isKingdom(static_cast<Symbol>(kingdom))) return "bad kingdom: " + line;
+                game.declareSpirit(static_cast<Kingdom>(kingdom));
             } catch (const Exception& error) {
                 return error.getInfo();
             }

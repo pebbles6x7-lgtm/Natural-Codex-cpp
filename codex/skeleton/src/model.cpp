@@ -48,7 +48,7 @@ void Card::print(std::ostream& out) const {
     out << ' ' << points << "pt";
 }
 
-ResourceCard::ResourceCard(int id, Kingdom kingdom,
+ResourceCard::ResourceCard(int id, std::optional<Kingdom> kingdom,
                            std::array<std::array<Symbol, 4>, 2> corners, int points)
     : Card(id, std::move(corners), points), kingdom(kingdom) {}
 
@@ -57,8 +57,8 @@ CardKind ResourceCard::getKind() const { return CardKind::Resource; }
 std::optional<Kingdom> ResourceCard::getKingdom() const { return kingdom; }
 
 std::vector<Symbol> ResourceCard::getPermanent(Side s) const {
-    if (s == Side::Front) return {};
-    return {symbolOf(kingdom)};
+    if (s == Side::Front || !kingdom) return {};
+    return {symbolOf(*kingdom)};
 }
 
 StarterCard::StarterCard(int id, std::array<std::array<Symbol, 4>, 2> corners,
@@ -265,8 +265,6 @@ std::vector<Coordinate> Board::getLegalPlacements(const Card& card, Side side) c
 
 const SymbolCounts& Board::getVisibleSymbols() const { return visible; }
 
-void Board::addSpirit(Symbol symbol) { visible.add(symbol, 1); }
-
 const std::vector<PlacedCard>& Board::getCards() const { return cards; }
 
 const std::set<Coordinate, CoordinateLess>& Board::getFrontier() const { return frontier; }
@@ -335,17 +333,32 @@ int visibleCount(const Board& board, Symbol symbol) {
     return board.getVisibleSymbols().getCount(symbol);
 }
 
-int diagonalScore(const Objective& objective, const Board& board) {
+Symbol effectiveKingdom(const Card& card, std::optional<Kingdom> spiritColor) {
+    const std::optional<Kingdom> kingdom = card.getKingdom();
+    if (kingdom) return symbolOf(*kingdom);
+    if (spiritColor && isSpiritCard(card)) return symbolOf(*spiritColor);
+    return Symbol::None;
+}
+
+bool hasPlacedSpiritCard(const Player& player) {
+    for (const PlacedCard& placed : player.getBoard().getCards()) {
+        if (isSpiritCard(*placed.getCard())) return true;
+    }
+    return false;
+}
+
+int diagonalScore(const Objective& objective, const Board& board,
+                  std::optional<Kingdom> spiritColor) {
     const ObjectiveShape shape = shapeOf(objective);
     const Symbol kingdom = shape.first;
     const Coordinate step = lineStep(shape.direction);
     const Coordinate back{-step.getX(), -step.getY()};
     int triples = 0;
     for (const PlacedCard& placed : board.getCards()) {
-        if (kingdomOf(*placed.getCard()) != kingdom) continue;
+        if (effectiveKingdom(*placed.getCard(), spiritColor) != kingdom) continue;
         const PlacedCard* before = board.getPlacedCard(placed.getPosition() + back);
-        if (before != nullptr && kingdomOf(*before->getCard()) == kingdom) continue;
-        triples += (1 + runLength(board, placed.getPosition(), step, kingdom)) / 3;
+        if (before != nullptr && effectiveKingdom(*before->getCard(), spiritColor) == kingdom) continue;
+        triples += (1 + runLength(board, placed.getPosition(), step, kingdom, spiritColor)) / 3;
     }
     return triples * objective.getPoints();
 }
@@ -370,7 +383,8 @@ void packElbows(const std::vector<std::array<Coordinate, 3>>& elbows, std::size_
     packElbows(elbows, index + 1, used, chosen, best);
 }
 
-int elbowScore(const Objective& objective, const Board& board) {
+int elbowScore(const Objective& objective, const Board& board,
+               std::optional<Kingdom> spiritColor) {
     const ObjectiveShape shape = shapeOf(objective);
     const Symbol pair = shape.first;
     const Symbol single = shape.second;
@@ -378,12 +392,15 @@ int elbowScore(const Objective& objective, const Board& board) {
 
     std::vector<std::array<Coordinate, 3>> elbows;
     for (const PlacedCard& card : board.getCards()) {
-        if (kingdomOf(*card.getCard()) != single) continue;
+        if (effectiveKingdom(*card.getCard(), spiritColor) != single) continue;
 
         const PlacedCard* above = board.getPlacedCard(card.getPosition() + column + Coordinate{0, -1});
         const PlacedCard* below = board.getPlacedCard(card.getPosition() + column + Coordinate{0, 1});
         if (above == nullptr || below == nullptr) continue;
-        if (kingdomOf(*above->getCard()) != pair || kingdomOf(*below->getCard()) != pair) continue;
+        if (effectiveKingdom(*above->getCard(), spiritColor) != pair
+            || effectiveKingdom(*below->getCard(), spiritColor) != pair) {
+            continue;
+        }
         elbows.push_back({card.getPosition(), above->getPosition(), below->getPosition()});
     }
 
@@ -399,23 +416,29 @@ Symbol kingdomOf(const Card& card) {
     return kingdom ? symbolOf(*kingdom) : Symbol::None;
 }
 
-int runLength(const Board& board, Coordinate cell, Coordinate step, Symbol kingdom) {
+bool isSpiritCard(const Card& card) {
+    return card.getKind() == CardKind::Resource && !card.getKingdom();
+}
+
+int runLength(const Board& board, Coordinate cell, Coordinate step, Symbol kingdom,
+              std::optional<Kingdom> spiritColor) {
     int length = 0;
     Coordinate at = cell + step;
     while (true) {
         const PlacedCard* placed = board.getPlacedCard(at);
         if (placed == nullptr) break;
-        if (kingdomOf(*placed->getCard()) != kingdom) break;
+        if (effectiveKingdom(*placed->getCard(), spiritColor) != kingdom) break;
         ++length;
         at = at + step;
     }
     return length;
 }
 
-int objectiveSum(const Board& board, const std::vector<const Objective*>& objectives) {
+int objectiveSum(const Board& board, const std::vector<const Objective*>& objectives,
+                 std::optional<Kingdom> spiritColor) {
     int total = 0;
     for (const Objective* objective : objectives) {
-        if (objective != nullptr) total += scoreObjective(*objective, board);
+        if (objective != nullptr) total += scoreObjective(*objective, board, spiritColor);
     }
     return total;
 }
@@ -426,17 +449,18 @@ int playerObjectiveScore(const Game& game, int playerIndex) {
     if (player.getSecretObjective() != nullptr) {
         objectives.push_back(player.getSecretObjective());
     }
-    return objectiveSum(player.getBoard(), objectives);
+    return objectiveSum(player.getBoard(), objectives, player.getSpiritColor());
 }
 
-int scoreObjective(const Objective& objective, const Board& board) {
+int scoreObjective(const Objective& objective, const Board& board,
+                   std::optional<Kingdom> spiritColor) {
     const ObjectiveShape shape = shapeOf(objective);
     const int points = objective.getPoints();
     switch (shape.kind) {
         case ObjectiveKind::Diagonal:
-            return diagonalScore(objective, board);
+            return diagonalScore(objective, board, spiritColor);
         case ObjectiveKind::Elbow:
-            return elbowScore(objective, board);
+            return elbowScore(objective, board, spiritColor);
         case ObjectiveKind::KingdomTriples:
             return visibleCount(board, shape.first) / 3 * points;
         case ObjectiveKind::ObjectSet:
@@ -466,7 +490,7 @@ Player::Player(std::string name, const Card& starter, Side starterSide)
       board(starter, starterSide),
       secretOptions{},
       secretObjective(nullptr),
-      spirit{},
+      spiritColor{},
       score(0) {}
 
 const std::string& Player::getName() const { return name; }
@@ -475,19 +499,9 @@ Board& Player::getBoard() { return board; }
 
 const Board& Player::getBoard() const { return board; }
 
-std::optional<Kingdom> Player::getSpirit() const { return spirit; }
+std::optional<Kingdom> Player::getSpiritColor() const { return spiritColor; }
 
-void Player::declareSpirit(Kingdom kingdom) {
-    spirit = kingdom;
-    spiritDone = true;
-}
-
-void Player::skipSpirit() {
-    spirit = std::nullopt;
-    spiritDone = true;
-}
-
-bool Player::isSpiritDone() const { return spiritDone; }
+void Player::declareSpiritColor(Kingdom kingdom) { spiritColor = kingdom; }
 
 int Player::getHandSize() const { return static_cast<int>(hand.size()); }
 
@@ -766,28 +780,21 @@ void Game::refillSlot(int slot) {
 }
 
 int Game::getSpiritChooser() const {
-    if (!spiritPhase || !awaitingSpirit) return -1;
+    if (finished || !awaitingSpirit) return -1;
     for (std::size_t i = 0; i < players.size(); ++i) {
-        if (!players[i].isSpiritDone()) return static_cast<int>(i);
+        if (!players[i].getSpiritColor() && hasPlacedSpiritCard(players[i])) {
+            return static_cast<int>(i);
+        }
     }
     return -1;
 }
 
 void Game::declareSpirit(Kingdom kingdom) {
     const int chooser = getSpiritChooser();
-    if (chooser < 0) throw Exception("the spirit card is not being declared");
-    players[static_cast<std::size_t>(chooser)].declareSpirit(kingdom);
+    if (chooser < 0) throw Exception("there is no spirit card color to declare");
+    players[static_cast<std::size_t>(chooser)].declareSpiritColor(kingdom);
     finish();
 }
-
-void Game::skipSpirit() {
-    const int chooser = getSpiritChooser();
-    if (chooser < 0) throw Exception("the spirit card is not being declared");
-    players[static_cast<std::size_t>(chooser)].skipSpirit();
-    finish();
-}
-
-void Game::setSpiritPhase(bool enabled) { spiritPhase = enabled; }
 
 void Game::advanceTurn() { ++turnIndex; }
 
@@ -807,7 +814,8 @@ void Game::tyborTurn() {
             continue;
         }
         if (resource != nullptr) {
-            solo->takeResource(symbolOf(*resource->getKingdom()));
+            const std::optional<Kingdom> kingdom = resource->getKingdom();
+            if (kingdom) solo->takeResource(symbolOf(*kingdom));
             refillSlot(slot);
         }
     }
@@ -851,7 +859,6 @@ void Game::finish() {
 
     for (int index = 0; index < static_cast<int>(players.size()); ++index) {
         Player& player = players[static_cast<std::size_t>(index)];
-        if (player.getSpirit()) player.getBoard().addSpirit(symbolOf(*player.getSpirit()));
         player.addScore(playerObjectiveScore(*this, index));
     }
 }

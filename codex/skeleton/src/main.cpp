@@ -77,6 +77,12 @@ int runDump() {
     session.handleKey('1', game, recorder);
 
     for (int guard = 0; guard < 400 && !game.isFinished(); ++guard) {
+        const int declarer = game.getSpiritChooser();
+        if (declarer >= 0) {
+            game.declareSpirit(codex::Kingdom::Fungi);
+            recorder.recordSpirit(declarer, codex::Kingdom::Fungi);
+            continue;
+        }
         if (session.getPhase() == codex::Phase::Observe) {
             bool started = false;
             for (char card = '1'; card <= '3' && !started; ++card) {
@@ -118,12 +124,14 @@ int runReplay() {
         builder.withPlayers(players);
     }
     codex::Game game = builder.build();
-    game.setSpiritPhase(true);
 
     const std::string error = codex::applyActions(game, lines);
-    while (error.empty() && game.getSpiritChooser() >= 0) game.skipSpirit();
     if (!error.empty()) {
         std::cout << "replay failed: " << error << '\n';
+        return 1;
+    }
+    if (game.getSpiritChooser() >= 0) {
+        std::cout << "replay failed: missing spirit card color\n";
         return 1;
     }
 
@@ -207,7 +215,6 @@ int play(codex::Game& game, std::uint32_t seed, codex::Terminal& terminal,
          const std::vector<std::string>& players, codex::LanRoom* room = nullptr) {
     codex::Session session;
     session.beginTurn(game.getCurrentPlayerIndex());
-    game.setSpiritPhase(true);
     codex::Recorder recorder(seed, players, players.empty() ? static_cast<int>(kSoloLevel) : -1);
     codex::Canvas local(kPlayColumns, kPlayRows);
     codex::Canvas activeView(kPlayColumns, kPlayRows);
@@ -217,23 +224,10 @@ int play(codex::Game& game, std::uint32_t seed, codex::Terminal& terminal,
 
     try {
         while (!game.isFinished()) {
-            const int declarer = room == nullptr ? game.getSpiritChooser() : -1;
-            if (declarer >= 0) {
-                drawMatch(game, session, "spirit card: 1 fungi, 2 plant, 3 animal, 4 insect, 0 none", local);
-                terminal.draw(local);
-                const char pick = terminal.readKey();
-                if (pick >= '1' && pick <= '4') {
-                    const auto kingdom = static_cast<codex::Kingdom>(pick - '0');
-                    game.declareSpirit(kingdom);
-                    recorder.recordSpirit(declarer, kingdom);
-                } else {
-                    game.skipSpirit();
-                    recorder.recordSpirit(declarer, std::nullopt);
-                }
-                continue;
-            }
-            const int chooser = game.getSecretChooser();
-            const int active = chooser >= 0 ? chooser : game.getCurrentPlayerIndex();
+            const int declarer = game.getSpiritChooser();
+            const int chooser = declarer >= 0 ? -1 : game.getSecretChooser();
+            const int active = declarer >= 0 ? declarer
+                                             : chooser >= 0 ? chooser : game.getCurrentPlayerIndex();
             const bool keyboard = room == nullptr || active == 0;
             if (keyboard && !waitForWindow(terminal)) {
                 if (room != nullptr) room->close("The host closed the room.");
@@ -254,6 +248,11 @@ int play(codex::Game& game, std::uint32_t seed, codex::Terminal& terminal,
                 }
                 announcedSeat = active;
             }
+            if (declarer >= 0) {
+                message =
+                    game.getPlayers().at(static_cast<std::size_t>(declarer)).getName() +
+                    " spirit card: 1 fungi, 2 plant, 3 animal, 4 insect";
+            }
             if (room != nullptr) {
                 renderWaiting(game, active, waitingView);
                 if (active != 0) drawMatch(game, session, message, activeView);
@@ -269,6 +268,14 @@ int play(codex::Game& game, std::uint32_t seed, codex::Terminal& terminal,
             if (key == 'Q' || key == 0) {
                 if (room != nullptr) room->close(players[static_cast<std::size_t>(active)] + " left the room.");
                 break;
+            }
+            if (declarer >= 0) {
+                if (key >= '1' && key <= '4') {
+                    const auto kingdom = static_cast<codex::Kingdom>(key - '0');
+                    game.declareSpirit(kingdom);
+                    recorder.recordSpirit(declarer, kingdom);
+                }
+                continue;
             }
             message = session.handleKey(key, game, recorder);
         }
@@ -301,6 +308,7 @@ int play(codex::Game& game, std::uint32_t seed, codex::Terminal& terminal,
 }
 
 std::string textName(const codex::Card& card) {
+    if (codex::isSpiritCard(card)) return "Spirit" + std::to_string(card.getId());
     std::string label;
     switch (card.getKind()) {
     case codex::CardKind::Starter: label = "S"; break;
@@ -318,7 +326,7 @@ std::string textCell(const codex::PlacedCard& placed) {
     case codex::CardKind::Gold: label = "*"; break;
     case codex::CardKind::Resource: {
         static const char* const initials[] = {"F", "P", "A", "I"};
-        label = initials[static_cast<int>(*card.getKingdom()) - 1];
+        label = card.getKingdom() ? initials[static_cast<int>(*card.getKingdom()) - 1] : "?";
         break;
     }
     }
@@ -443,8 +451,6 @@ int runText(std::vector<std::string> names) {
     else builder.withPlayers(names);
     codex::Game game = builder.build();
 
-    game.setSpiritPhase(true);
-
     int handIndex = 0;
     codex::Side side = codex::Side::Front;
     std::cout << "Codex Naturalis, text mode. Type ? for the commands.\n";
@@ -466,13 +472,14 @@ int runText(std::vector<std::string> names) {
         if (declarer >= 0) {
             const codex::Player& player = game.getPlayers().at(static_cast<std::size_t>(declarer));
             std::cout << "\n" << player.getName()
-                      << " declares the spirit card: 1 fungi, 2 plant, 3 animal, 4 insect, 0 none\n> "
+                      << " spirit card: choose one kingdom for all your placed spirit cards"
+                         ": 1 fungi, 2 plant, 3 animal, 4 insect\n> "
                       << std::flush;
             std::string answer;
             if (!std::getline(std::cin, answer)) return 0;
             const int pick = toCount(answer);
             if (pick >= 1 && pick <= 4) game.declareSpirit(static_cast<codex::Kingdom>(pick));
-            else game.skipSpirit();
+            else std::cout << "Choose 1-4.\n";
             continue;
         }
         const int chooser = game.getSecretChooser();

@@ -49,7 +49,7 @@ private:
 // ResourceCard: a plain card: one kingdom, no cost, no condition
 class ResourceCard : public Card {
 public:
-    ResourceCard(int id, Kingdom kingdom,
+    ResourceCard(int id, std::optional<Kingdom> kingdom,
                  std::array<std::array<Symbol, 4>, 2> corners, int points);
 
     CardKind getKind() const override;
@@ -57,7 +57,7 @@ public:
     std::vector<Symbol> getPermanent(Side s) const override;
 
 private:
-    Kingdom kingdom;
+    std::optional<Kingdom> kingdom;
 };
 
 // StarterCard: the card each player places before the first turn
@@ -183,8 +183,6 @@ public:
     const std::vector<PlacedCard>& getCards() const;
     const std::set<Coordinate, CoordinateLess>& getFrontier() const;
 
-    void addSpirit(Symbol symbol);
-
     int place(const Card& card, Side side, Coordinate c);
 
     void print(std::ostream& out) const;
@@ -216,10 +214,8 @@ public:
     const std::vector<const Objective*>& getSecretOptions() const;
     void chooseSecretObjective(int index);
 
-    std::optional<Kingdom> getSpirit() const;
-    void declareSpirit(Kingdom kingdom);
-    void skipSpirit();
-    bool isSpiritDone() const;
+    std::optional<Kingdom> getSpiritColor() const;
+    void declareSpiritColor(Kingdom kingdom);
     const Objective* getSecretObjective() const;
 
     int getScore() const;
@@ -233,8 +229,7 @@ private:
     std::vector<const Card*> hand;
     std::vector<const Objective*> secretOptions;
     const Objective* secretObjective;
-    std::optional<Kingdom> spirit;
-    bool spiritDone = false;
+    std::optional<Kingdom> spiritColor;
     int score;
 };
 
@@ -264,7 +259,6 @@ class GameBuilder;
 // Game: the turn: whose turn it is, the centre, the decks and the two end conditions
 class Game {
 public:
-
     GameMode getMode() const;
 
     const SoloOpponent* getSoloOpponent() const;
@@ -274,8 +268,6 @@ public:
 
     int getSpiritChooser() const;
     void declareSpirit(Kingdom kingdom);
-    void skipSpirit();
-    void setSpiritPhase(bool enabled);
 
     const std::vector<Player>& getPlayers() const;
     int getCurrentPlayerIndex() const;
@@ -299,7 +291,6 @@ public:
     void print(std::ostream& out) const;
 
 private:
-
     friend class GameBuilder;
 
     Game();
@@ -323,7 +314,6 @@ private:
     TurnState turnState;
     bool finished;
     bool awaitingSpirit = false;
-    bool spiritPhase = false;
 };
 
 // GameBuilder: the only way to assemble a game, so the deal order lives in one place
@@ -340,7 +330,6 @@ public:
     Game build() const;
 
 private:
-
     void sortCards(std::vector<const Card*>& starters, std::vector<const Card*>& resources,
                    std::vector<const Card*>& golds) const;
 
@@ -352,13 +341,18 @@ private:
     SoloLevel level = SoloLevel::Normal;
 };
 
-int scoreObjective(const Objective& objective, const Board& board);
+int scoreObjective(const Objective& objective, const Board& board,
+                   std::optional<Kingdom> spiritColor = std::nullopt);
 
 Symbol kingdomOf(const Card& card);
 
-int runLength(const Board& board, Coordinate cell, Coordinate step, Symbol kingdom);
+bool isSpiritCard(const Card& card);
 
-int objectiveSum(const Board& board, const std::vector<const Objective*>& objectives);
+int runLength(const Board& board, Coordinate cell, Coordinate step, Symbol kingdom,
+              std::optional<Kingdom> spiritColor = std::nullopt);
+
+int objectiveSum(const Board& board, const std::vector<const Objective*>& objectives,
+                 std::optional<Kingdom> spiritColor = std::nullopt);
 
 Coordinate lineStep(Direction direction);
 Coordinate elbowArms(Direction direction);

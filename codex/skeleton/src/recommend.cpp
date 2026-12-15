@@ -120,19 +120,39 @@ Plan makePlan(const std::vector<const Objective*>& objectives) {
 
 double evaluatePlacement(const Game& game, int playerIndex, int hand, Side side, Coordinate cell,
                          const Weights& weights, const std::vector<const Objective*>& objectives) {
-    Game after = game;
-    after.playCard(playerIndex, hand, side, cell);
-
     const std::size_t seat = static_cast<std::size_t>(playerIndex);
-    const Board& before = game.getPlayers()[seat].getBoard();
-    const Board& now = after.getPlayers()[seat].getBoard();
-    const double dCard = static_cast<double>(after.getPlayers()[seat].getScore()
-                                             - game.getPlayers()[seat].getScore());
-    const double dObjective =
-        static_cast<double>(objectiveSum(now, objectives) - objectiveSum(before, objectives));
-    const double dShape = phi(now, objectives, weights) - phi(before, objectives, weights);
+    const Player& player = game.getPlayers()[seat];
+    const Card& card = *player.getHandCard(hand);
+    const Board& before = player.getBoard();
+    Board after = before;
+    const int covered = after.place(card, side, cell);
+    const double dCard =
+        side == Side::Front
+            ? static_cast<double>(card.placeScore(covered, after.getVisibleSymbols()))
+            : 0.0;
+    const double dObjective = static_cast<double>(
+        objectiveSum(after, objectives, player.getSpiritColor())
+        - objectiveSum(before, objectives, player.getSpiritColor()));
+    const double dShape = phi(after, objectives, weights) - phi(before, objectives, weights);
 
     return weights.cardPoints * dCard + dObjective + weights.shape * dShape;
+}
+
+std::vector<ScoredMove> evaluatedMoves(const Game& game, int playerIndex, const Weights& weights,
+                                       const std::vector<const Objective*>& objectives) {
+    std::vector<ScoredMove> moves;
+    const std::size_t seat = static_cast<std::size_t>(playerIndex);
+    const Player& player = game.getPlayers()[seat];
+    for (int hand = 0; hand < player.getHandSize(); ++hand) {
+        for (Side side : {Side::Front, Side::Back}) {
+            for (Coordinate cell : game.getLegalPlacements(playerIndex, hand, side)) {
+                moves.push_back(ScoredMove{
+                    hand, side, cell,
+                    evaluatePlacement(game, playerIndex, hand, side, cell, weights, objectives)});
+            }
+        }
+    }
+    return moves;
 }
 
 bool isAvailable(const Game& game, DrawSource source) {
@@ -189,31 +209,24 @@ const Weights& GreedyAdvisor::getWeights() const { return weights; }
 
 Recommendation GreedyAdvisor::suggest(const Game& game, int playerIndex) const {
     const std::vector<const Objective*> objectives = objectivesOf(game, playerIndex, true);
-    const Plan plan = makePlan(objectives);
 
     Recommendation out;
     if (game.getTurnState() == TurnState::Draw) {
-        out.source = chooseDraw(game, plan);
+        out.source = chooseDraw(game, makePlan(objectives));
         return out;
     }
 
-    const std::size_t seat = static_cast<std::size_t>(playerIndex);
+    const std::vector<ScoredMove> moves = evaluatedMoves(game, playerIndex, weights, objectives);
     bool first = true;
     double bestScore = 0.0;
-    for (int hand = 0; hand < game.getPlayers()[seat].getHandSize(); ++hand) {
-        for (Side side : {Side::Front, Side::Back}) {
-            for (Coordinate cell : game.getLegalPlacements(playerIndex, hand, side)) {
-                const double score =
-                    evaluatePlacement(game, playerIndex, hand, side, cell, weights, objectives);
-                if (first || score > bestScore) {
-                    first = false;
-                    bestScore = score;
-                    out.hasPlacement = true;
-                    out.handIndex = hand;
-                    out.side = side;
-                    out.position = cell;
-                }
-            }
+    for (const ScoredMove& move : moves) {
+        if (first || move.score > bestScore) {
+            first = false;
+            bestScore = move.score;
+            out.hasPlacement = true;
+            out.handIndex = move.handIndex;
+            out.side = move.side;
+            out.position = move.position;
         }
     }
     return out;
@@ -223,18 +236,7 @@ std::vector<ScoredMove> GreedyAdvisor::rank(const Game& game, int playerIndex) c
     std::vector<ScoredMove> moves;
     if (game.getTurnState() == TurnState::Draw) return moves;
 
-    const std::vector<const Objective*> objectives = objectivesOf(game, playerIndex, true);
-    const std::size_t seat = static_cast<std::size_t>(playerIndex);
-    for (int hand = 0; hand < game.getPlayers()[seat].getHandSize(); ++hand) {
-        for (Side side : {Side::Front, Side::Back}) {
-            for (Coordinate cell : game.getLegalPlacements(playerIndex, hand, side)) {
-                moves.push_back(ScoredMove{
-                    hand, side, cell,
-                    evaluatePlacement(game, playerIndex, hand, side, cell, weights, objectives)});
-            }
-        }
-    }
-    return moves;
+    return evaluatedMoves(game, playerIndex, weights, objectivesOf(game, playerIndex, true));
 }
 
 std::array<double, 4> GreedyAdvisor::threat(const Game& game, int playerIndex) const {

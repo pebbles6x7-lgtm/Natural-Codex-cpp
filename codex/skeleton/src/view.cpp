@@ -133,7 +133,7 @@ const char* kindName(CardKind kind) {
 }
 
 void drawCard(Canvas& canvas, int column, int row, const Card& card, Side side) {
-    const Color kingdom = kingdomColor(card.getKingdom());
+    const Color kingdom = isSpiritCard(card) ? Color::Cyan : kingdomColor(card.getKingdom());
 
     for (int r = 0; r < kCardHeight; ++r) {
         for (int c = 0; c < kCardWidth; ++c) {
@@ -344,7 +344,8 @@ std::vector<std::string> factLines(const Card& card) {
     std::vector<std::string> lines;
     std::string title = kindName(card.getKind());
     const std::optional<Kingdom> kingdom = card.getKingdom();
-    if (kingdom) title += std::string(" ") + std::string(toString(*kingdom));
+    if (isSpiritCard(card)) title += " spirit";
+    else if (kingdom) title += std::string(" ") + std::string(toString(*kingdom));
     title += " " + std::to_string(card.getPoints()) + "pt";
     lines.push_back(title);
 
@@ -783,7 +784,8 @@ void renderWaiting(const Game& game, int activeSeat, Canvas& canvas) {
     const auto& players = game.getPlayers();
     const std::string& name = players[static_cast<std::size_t>(activeSeat)].getName();
     canvas.put(6, 7, "WAITING FOR " + name, Color::Yellow);
-    canvas.put(6, 9, game.getSecretChooser() >= 0 ? "Choosing a secret objective"
+    canvas.put(6, 9, game.getSpiritChooser() >= 0 ? "Declaring a spirit card"
+               : game.getSecretChooser() >= 0 ? "Choosing a secret objective"
                : "Turn " + std::to_string(game.getTurnIndex() + 1), Color::Gray);
     for (std::size_t seat = 0; seat < players.size(); ++seat) {
         const auto& player = players[seat];
@@ -796,6 +798,7 @@ void renderWaiting(const Game& game, int activeSeat, Canvas& canvas) {
 
 std::string_view phaseControls(const Game& game, const Session& session) {
     if (game.isFinished()) return "Q exit results";
+    if (game.getSpiritChooser() >= 0) return "1-4 choose one kingdom for all your spirit cards   Q quit";
     if (game.getSecretChooser() >= 0) return "1 or 2 choose your secret objective   Q quit";
     switch (session.getPhase()) {
         case Phase::Observe: return "Arrows inspect   1-3 select   r flip   h hint   Q quit";

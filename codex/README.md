@@ -1,32 +1,38 @@
 # Codex Naturalis
 
-A C++ reimplementation of the board game *Codex Naturalis*, written for LO02 A26.
+A C++17 reimplementation of the board game *Codex Naturalis*, written for LO02 A26.
 Play against Tybor, share one keyboard, or connect two to four players over a LAN.
+There is a terminal front end and a Windows desktop front end; both run the same
+rules engine.
 
 ## Build
 
-Needs a C++17 compiler. On Windows the build script finds the MSVC command line tools
-and builds the game engine.
+`build.bat` finds the MSVC command line tools and builds both executables:
 
 ```
 build.bat
+bin\codex.exe            terminal game
+bin\codex-desktop.exe    Windows GUI
 ```
 
-The Windows network code uses WinSock. A non-MSVC compiler
-on Windows must link `ws2_32`. For a POSIX C++17 toolchain, run
-`c++ -std=c++17 -I skeleton/include skeleton/src/*.cpp -o codex`.
+The project has no third-party dependency. The desktop target links the Windows
+system libraries `user32`, `gdi32`, `gdiplus` and `shlwapi`. For a POSIX C++17
+toolchain, `skeleton/src/*.cpp` (without `desktop/`) builds the terminal engine.
 
 ## Run
 
 ```
-bin\codex.exe            menu: solo, 2-4 seats, LAN host or join
-bin\codex.exe text NAME  plain text mode: one command per line
-bin\codex.exe solo       solo game against Tybor
-bin\codex.exe multi      two-player pass-and-play
-bin\codex.exe host 2 Alice
-bin\codex.exe join 127.0.0.1 Bob
-bin\codex.exe dump       a bot plays a whole game and writes replay.txt
-bin\codex.exe replay     rebuilds the game from replay.txt and prints the result
+bin\codex.exe             menu: solo, 2-4 seats, LAN host or join
+bin\codex.exe text NAME   plain text mode: one command per line
+bin\codex.exe solo        solo game against Tybor
+bin\codex.exe multi N     N-player pass-and-play
+bin\codex.exe host N NAME host a LAN room
+bin\codex.exe join IP NAME join a LAN room
+bin\codex.exe dump        a bot plays a whole game and writes replay.txt
+bin\codex.exe replay      rebuilds the game from replay.txt
+bin\codex.exe frame       renders one frame to stdout
+bin\codex.exe glyphs      checks glyph availability
+bin\codex-desktop.exe     Windows GUI: solo, pass-and-play, LAN host/join
 ```
 
 | Key | Action |
@@ -38,45 +44,48 @@ bin\codex.exe replay     rebuilds the game from replay.txt and prints the result
 | space | confirm the current placement or draw |
 | h / w | toggle a hint / cancel placement |
 | Q | quit |
+| 1–4 | declare the spirit colour at endgame |
 
-The draw phase offers six sources: the four face up cards in the centre, then the
-resource deck, then the gold deck.
+The draw phase offers six sources: the four face-up market slots, then the resource
+deck, then the gold deck. The rule set includes the three spirit cards:
+0-point resource cards with no cost and no kingdom until their owner chooses one
+colour for all of their placed spirit cards at endgame. The terminal bottom legend
+shows the current visible symbol counts.
 
 ## LAN
 
-Click **Host a LAN room** on the host and **Join a LAN room** on each guest.
-The terminal equivalents are **H** and **J**. The host also plays. Guests enter
-the host's IPv4 address and the same TCP port, `40426` by default. Use `127.0.0.1`
-for two terminals on one computer. Use the host's LAN IPv4 address on separate computers.
-The terminal mode needs at least 100 columns by 30 rows. See the [LAN guide](docs/multi.md).
+Click **Host a LAN room** on the host and **Join a LAN room** on each guest; the
+terminal equivalents are **H** and **J**. The host also plays. Guests enter the
+host's IPv4 address and the TCP port (`40426` by default). Use `127.0.0.1` for two
+rooms on one computer, or the host's LAN address across computers. The terminal
+needs at least 100 columns by 30 rows. The host owns the game and sends each seat
+its own screen; the frame protocol is documented in `docs/CODE_DESIGN.md`.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `skeleton/include` | headers, one per layer: `types`, `model`, `control`, `view`, plus `data` and `record` |
-| `skeleton/src` | the matching implementations |
-| `docs/CLASS_DESIGN.md` | every class, its responsibility and its contract |
-| `docs/CODE_DESIGN.md` | implementation report for the current architecture |
-| `docs/CODE_DESIGN_UML.svg` | application and domain class relationships |
-| `docs/VIDEO_SCRIPT.md` | demo storyboard and voice-over |
-| `docs/RULES_SPEC.md` | the rules as implemented, including the automa |
-| `docs/CARD_DATA.md` | the 102 cards and 16 objectives |
-| `docs/ROADMAP.md` | what is done, what is left, and why |
-| `assets/data.json` | card data, input of the generator |
-| `tools/gen_data.py` | writes `skeleton/include/data.hpp` from the data file |
+| `skeleton/include`, `skeleton/src` | engine, control, terminal view, replay and LAN |
+| `desktop/` | Windows GUI, engine process adapter and vector card art |
+| `docs/DESIGN.md` | concise architecture and extension reference |
+| `docs/CODE_DESIGN.md` | current implementation reference |
+| `docs/RULES_SPEC.md` | the rules as implemented, including the solo automa and spirit cards |
+| `assets/data.json` | editable card and objective data |
+| `skeleton/include/data.hpp` | checked-in generated card and objective table |
 
-Dependencies run one way only: `types` ← `model` ← `control` ← `view`, with `data` used
-by `main` alone. The model never includes a view header, so a different front end can be
-written against the same rules.
+Dependencies run one way only: `types` ← `model` ← `control` ← `view`, with
+`data.hpp` included only by the assembly layer. The model never includes a view
+header, so the desktop and terminal front ends share the same rules.
 
 ## Determinism
 
 A replay stores the seed and accepted actions. Multiplayer saves the ordered seat
-names as well. `dump` makes a solo replay for a quick check. Local matches and LAN hosts
-write `replay.txt`. The `replay` command rebuilds the match from that file.
+names as well. `dump` makes a solo replay for a quick check. Local matches and LAN
+hosts write `replay.txt`. The `replay` command rebuilds the match from that file.
 
 ## Artwork
 
 The Windows main menu uses Anna Maria Hussey's *Illustrations of British Mycology*,
 Plate I (1847), from a public-domain scan. [Image source and credit](https://commons.wikimedia.org/wiki/File:Illustrations_of_British_mycology_(Plate_I)_(8619405980)-cropped.jpg)
+Card faces and backs are original vector drawings generated by `desktop/table_art.cpp`;
+the original game scans in `assets/cards` are not embedded.

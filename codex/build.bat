@@ -20,9 +20,23 @@ pushd "%ROOT%"
 
 cl /nologo /std:c++17 /EHsc /W4 /utf-8 /MT /O2 /I skeleton\include ^
    skeleton\src\*.cpp /Fe:bin\codex.exe /Fo:obj\
+if errorlevel 1 goto failed
 
+rc /nologo /fo obj\artwork.res desktop\artwork.rc
+if errorlevel 1 goto failed
 
+cl /nologo /std:c++17 /EHsc /W4 /utf-8 /MT /O2 /DUNICODE /D_UNICODE ^
+   /I skeleton\include desktop\desktop.cpp desktop\match_process.cpp desktop\table_art.cpp ^
+   obj\artwork.res /Fe:bin\codex-desktop.exe /Fo:obj\ ^
+   /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib gdiplus.lib shlwapi.lib
+if errorlevel 1 goto failed
+
+set "RESULT=0"
+goto finished
+
+:failed
 set "RESULT=%ERRORLEVEL%"
+:finished
 popd
 
 if exist "%ROOT%obj" rmdir /s /q "%ROOT%obj"
@@ -31,7 +45,7 @@ if not "%RESULT%"=="0" (
     echo Build failed. If the linker could not open bin\codex.exe, close the running game first.
     exit /b %RESULT%
 )
-echo Built bin\codex.exe
+echo Built bin\codex.exe and bin\codex-desktop.exe
 exit /b 0
 
 rem Finds the developer command prompt environment, newest installation first.

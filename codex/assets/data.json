@@ -2054,5 +2054,59 @@
       "Name": "Feather Collector!",
       "Description": "Get 2 points for each set of 2 Feathers visible in your play area."
     }]
+  },
+  "SpiritCards": {
+    "list": [{
+      "Id": 103,
+      "FrontImage": "",
+      "BackImage": "",
+      "Points": 0,
+      "FrontSide": {
+        "UpperLeftCorner": "null",
+        "UpperRightCorner": "null",
+        "BottomLeftCorner": "EmptyCorner",
+        "BottomRightCorner": "EmptyCorner"
+      },
+      "BackSide": {
+        "UpperLeftCorner": "EmptyCorner",
+        "UpperRightCorner": "EmptyCorner",
+        "BottomLeftCorner": "null",
+        "BottomRightCorner": "null"
+      }
+    }, {
+      "Id": 104,
+      "FrontImage": "",
+      "BackImage": "",
+      "Points": 0,
+      "FrontSide": {
+        "UpperLeftCorner": "null",
+        "UpperRightCorner": "EmptyCorner",
+        "BottomLeftCorner": "EmptyCorner",
+        "BottomRightCorner": "null"
+      },
+      "BackSide": {
+        "UpperLeftCorner": "EmptyCorner",
+        "UpperRightCorner": "null",
+        "BottomLeftCorner": "null",
+        "BottomRightCorner": "EmptyCorner"
+      }
+    }, {
+      "Id": 105,
+      "FrontImage": "",
+      "BackImage": "",
+      "Points": 0,
+      "FrontSide": {
+        "UpperLeftCorner": "null",
+        "UpperRightCorner": "EmptyCorner",
+        "BottomLeftCorner": "null",
+        "BottomRightCorner": "EmptyCorner"
+      },
+      "BackSide": {
+        "UpperLeftCorner": "EmptyCorner",
+        "UpperRightCorner": "null",
+        "BottomLeftCorner": "EmptyCorner",
+        "BottomRightCorner": "null"
+      }
+    }]
   }
 }

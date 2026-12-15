@@ -1,63 +1,105 @@
-# Codex Naturalis Code Design
+# Codex Naturalis — Code Design
 
-LO02 · C++17 · Implementation report
+C++17 · LO02 project · implementation reference
 
-The application supports solo play against Tybor, local pass-and-play for two to four seats, and LAN play for two to four seats including the host. All three modes use the same rules engine and terminal renderer. LAN play moves keyboard input and the rendered view across a TCP connection while keeping the game state on the host.
+Two front ends share one rules engine and one data pipeline:
 
-## Architecture
+- `bin\codex.exe` — terminal game: solo, local pass-and-play, LAN host/join,
+  `text`, `dump`, `replay`, `frame`, `glyphs`;
+- `bin\codex-desktop.exe` — Windows GUI (Win32/GDI+): solo, pass-and-play, LAN
+  host/join. It starts `codex.exe`, parses the terminal screen and sends keys back;
+  rules and replay stay in the engine.
 
-![UML class diagram for the application, transport and domain model](CODE_DESIGN_UML.svg)
-
-[Editable Draw.io class diagram](CODE_DESIGN_UML.drawio). Multiplicities at association ends show how many instances a single instance at the opposite end can reference or contain.
+## Units
 
 | Unit | Responsibility |
 |---|---|
-| `types` | Coordinates, symbols, phases and other values shared by the model. |
-| `CardLibrary` and `GameBuilder` | Provide the card catalogue and construct a seeded solo or multiplayer game. The catalogue outlives all card references. |
-| `Game`, `Player`, `Board`, `Deck` | Hold rules and game state. `Game` orders actions and scores the match. `Board` owns each player's placements and legal frontier. |
-| `Session` | Translates keyboard input into objective choice, placement or draw. It tracks selection, cursor and interaction phase. |
-| `Terminal`, `Canvas`, `Layout` | Read keys, paint cells, and arrange the board and side panel. The outer loop chooses which view a seat is allowed to see. |
-| `LanRoom` and `joinLan` | Bind a connection to each remote seat. Exchange input and rendered screens with the host. |
-| `Recorder` | Stores accepted actions in sequence and saves the seed and, for multiplayer, the ordered seat names. |
+| `types` | Coordinates, symbols, enums and small shared values. |
+| `CardLibrary`, `GameBuilder` | Card/objective tables and seeded solo or multiplayer setup. |
+| `Game`, `Player`, `Board`, `Deck`, `SoloOpponent` | Rules and state. `Board` owns placements, covered corners, symbol counts and legal frontier. |
+| `Session` | Keyboard state machine: Observe, Place, Draw. It stores no game. |
+| `Terminal`, `Canvas`, `Layout`, `render*` | Terminal I/O, character buffer, diff output and screens. |
+| `desktop/*` | Win32 GUI, engine process adapter, screen parser and vector card art. |
+| `Recorder`, `applyActions` | Text action log and replay. |
+| `LanRoom`, `joinLan` | TCP transport of screens and keys; the host owns the game. |
+| `recommend` | Stateless strategy layer (`Advisor`, `GreedyAdvisor`). |
 
-`main.cpp` coordinates these units. The model has no dependency on terminal input or sockets. See the [class reference](CLASS_DESIGN.md) for the existing rules classes and [LAN user guide](multi.md) for room setup.
+Dependency direction: `types ← model ← control ← view`; `data` is only included by
+`library.cpp`. `data.hpp` is the checked-in table generated from `assets/data.json`.
+`model` never includes a view, advisor or network header.
 
-## Turn flow
+## Data and model
 
-1. `GameBuilder` builds the decks, player boards and initial hands. Until all players have selected an objective, `getSecretChooser()` determines the active seat.
-2. During normal play `getCurrentPlayerIndex()` determines the active seat. The actor selects a card and uses the placement locations returned by the model.
-3. `Session::handleKey` submits a confirmed placement or draw to `Game`. `Recorder` appends actions that the model accepted. An invalid choice, such as an empty draw source, is shown in the actor's status line.
-4. A successful draw advances the turn. Local multiplayer displays a keyboard handover screen before revealing the next player's view. LAN multiplayer sends the active screen only to the socket for the current seat.
-5. At the end of the game the host shows and sends the final scores and all tied winners. The host or local game writes `replay.txt` when the match ends or is exited.
+The catalogue has 105 cards (43 resource, 40 gold, 6 starters) and 16 objectives.
+Three of the resource cards (ids 103–105) are spirit cards: `ResourceCard` objects
+whose `kingdom` is `std::nullopt`, with 0 points, no cost and no permanent symbol.
+`isSpiritCard` is the single predicate. Their two faces each have two hidden and two
+empty corners. `skeleton/include/data.hpp` is the checked-in generated table.
+
+`Board` keeps placed cards, corner coverage, visible-symbol counts and a frontier
+cache; `GameBuilder` is the only place that deals cards. A turn is strictly
+placement then draw. Drawing calls `advanceTurn`, the Tybor turn in solo, and the end
+trigger check.
+
+### Endgame and spirit declaration
+
+After the final draw the game may set `awaitingSpirit`; `getSpiritChooser()` returns
+the first seat with a placed spirit card and no colour. `declareSpirit(kingdom)`
+records one colour shared by all of that player's spirit cards, then continues
+`finish()`. Players without spirit cards are skipped; there is no skip action for a
+player who has one. Objective scoring receives the player's colour and resolves a
+spirit card's kingdom only for colour-based objective families. Visible symbols and
+Tybor resources ignore spirit cards that have no kingdom.
+
+### Advisor
+
+`GreedyAdvisor` builds `Board` previews instead of copying the whole `Game`, scores
+each legal placement once through shared `evaluatedMoves` (used by `suggest` and
+`rank`), and keeps the three `Weights` fields (`cardPoints`, `shape`, `near`).
+`near` lives inside the partial diagonal/elbow estimator. There is one concrete
+advisor; callers depend on `Advisor`.
+
+## Front ends
+
+The terminal renderer composes `Canvas` cells in `Layout` regions and sends the
+diff to `Terminal`. Panels redraw the board, market, hand, scores, symbol counts and
+objectives; the status line is the last row. The desktop front end reads the same
+screen and draws its own cards with `table_art.cpp` (no original card scans are
+embedded), a public-domain menu illustration, tiles for market/hand/board, and a
+spirit-colour overlay at endgame. It does not add a second rules implementation.
 
 ## LAN authority and frame protocol
 
-The host machine holds the authoritative `Game`, `Session` and `Recorder`. Each client receives a waiting screen with public scores while another seat is playing. During its own turn it receives the same terminal view it would see locally, including its own cards and objectives. The host keeps the shuffled decks, seed and action log locally.
-
-The transport uses an IPv4 TCP connection. Each message has a one-byte type, a four-byte big-endian payload length, and a payload capped at 65,536 bytes. Lobby joins use the `CN1` protocol identifier and require distinct names. Once all seats are filled, the game starts. The listener is closed when the lobby completes.
+The host owns `Game`, `Session` and `Recorder`. Clients receive a public waiting
+screen while another seat plays and their private active screen on their turn. The
+transport is IPv4 TCP with a one-byte type, four-byte big-endian payload length and
+a 65,536-byte payload cap. Lobby joins use `CN1`; names must be distinct.
 
 | Message | Direction | Payload |
 |---|---|---|
-| `J` | Client to host | Protocol identifier and player name. |
-| `L` | Host to client | Lobby progress. |
-| `T` / `W` | Host to client | Active private screen / public waiting screen. |
-| `K` | Active client to host | One key. The host maps the key through `Session`. |
-| `F` | Host to client | Shared final scores. |
-| `X` | Host to client | Rejection or room close message. |
+| `J` | client → host | protocol id and player name |
+| `L` | host → client | lobby progress |
+| `T` / `W` | host → client | active private screen / public waiting screen |
+| `K` | active client → host | one key |
+| `F` | host → client | final scores |
+| `X` | host → client | rejection or room close |
 
-Failed, closed or invalid connections during a match end the room. The host saves the actions already accepted. A disconnected player can join a new room. This implementation is intended for a trusted LAN using direct IPv4 entry and a shared TCP port.
+A disconnect or protocol error ends the room; accepted actions are already saved.
 
-## Terminal interface
+## Replay
 
-The main screen offers solo, pass-and-play, LAN host, LAN join, and controls. During a match, the header shows the turn, actor, and interaction phase, and the footer lists relevant controls. The board scrolls toward the selected placement or inspected card as it grows. Clipping keeps board cells out of the header, market, and side panel.
+`replay.txt` stores the seed, ordered seat names and accepted command lines:
+`play`, `draw`, `choose` and `spirit`. `applyActions` refuses any illegal line
+instead of skipping it. Replaying with the same seed and lines reconstructs the
+match deterministically; `dump` exercises this path.
 
-Local play adapts to terminal dimensions. Remote frames use a fixed 100 × 30 layout so both host and client agree on cell positions. Each remote client receives a full view for its role, and the client accepts printable UTF-8 plus the cursor and color sequences used by the renderer.
+## Build and verification
 
-## Replay and verification
+`build.bat` finds MSVC, compiles with C++17 `/utf-8 /W4 /MT /O2`, embeds desktop
+resources with `rc`, links `codex.exe` and `codex-desktop.exe` (GUI libraries:
+`user32`, `gdi32`, `gdiplus`, `shlwapi`). The terminal target has no third-party
+dependency.
 
-A replay with `player` headers rebuilds the original multiplayer seats. Older solo logs still load with the seed and action lines alone. The log is a reproduction aid for the host and includes the seed and private choices.
-
-- Built on Windows with the Visual Studio 2022 compiler and the repository build script.
-- Completed LAN matches with two, three and four seats over loopback. Each match covered private objective selection, round rotation, placement, draw, final score delivery and replay.
-- Checked that waiting frames omit other players' hands and objective choices, and that all remote seats received identical final results.
-- Checked the local handover sequence and solo `dump`/`replay` workflow.
+Checks performed during development: terminal `dump`/`replay`, desktop solo play
+through endgame and spirit colour selection, LAN loopback matches with 2–4 seats,
+and fixed-screen rendering for layout inspection. See the report for results.

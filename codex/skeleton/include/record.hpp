@@ -17,7 +17,7 @@ public:
     void recordPlay(int player, int handIndex, Side side, Coordinate position);
     void recordDraw(int player, DrawSource source);
     void recordChoice(int optionIndex);
-    void recordSpirit(int player, std::optional<Kingdom> kingdom);
+    void recordSpirit(int player, Kingdom kingdom);
 
     const std::vector<std::string>& getLines() const;
 
