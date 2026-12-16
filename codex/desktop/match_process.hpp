@@ -7,7 +7,6 @@
 #include <array>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace desktop {
 
@@ -44,9 +43,10 @@ public:
     MatchProcess(const MatchProcess&) = delete;
     MatchProcess& operator=(const MatchProcess&) = delete;
 
-    bool launch(const std::vector<std::wstring>& arguments);
+    bool launch();
     bool collect();
     bool send(char key);
+    bool send(std::string_view text);
     bool alive() const;
     void stop();
     const Screen& screen() const { return display; }

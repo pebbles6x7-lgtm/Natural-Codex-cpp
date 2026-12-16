@@ -66,23 +66,23 @@ Difficulty only changes Tybor's starting score: easy −3, normal 0, hard +3.
 
 `GreedyAdvisor` implements `Advisor`. `Weights` carries `cardPoints`, `shape` and
 `near` (defaults 1.0, 1.0, 0.2). One-step evaluation previews a placement on a copied
-`Board` instead of copying the whole `Game`. `suggest` and `rank` share
-`evaluatedMoves`; `near` is used inside the partial diagonal/elbow estimator. The
-advisor only reads public model interfaces.
+`Board` instead of copying the whole `Game`. `evaluatedMoves` scores each legal move
+once; `near` is used inside the partial diagonal/elbow estimator. The advisor only
+reads public model interfaces.
 
-## Input, replay and LAN
+## Input, logs and LAN
 
 `Session` has three phases (`Observe`, `Place`, `Draw`) and does not store the game.
 The spirit colour prompt happens in `main` at the end of play, not as a fourth
 `Session` phase. `Recorder` logs `play`, `draw`, `choose` and `spirit` lines; replay
-rebuilds the match from the seed and action lines. LAN sends a five-byte header plus
+is deterministic from the seed and action lines. LAN sends a five-byte header plus
 payload; the host keeps the authoritative game and sends each seat its own screen.
 
 ## Built outputs
 
 `build.bat` finds MSVC, compiles with C++17 `/utf-8 /W4 /MT /O2`, and produces:
 
-- `bin\codex.exe` — terminal game (all modes, including `text`, `dump`, `replay`, `frame`);
+- `bin\codex.exe` — terminal menu game (solo, local pass-and-play, LAN host/join);
 - `bin\codex-desktop.exe` — Windows GUI (needs `user32`, `gdi32`, `gdiplus`, `shlwapi`).
 
 Current catalogue: 105 cards (43 resource including 3 spirit, 40 gold, 6 starters)
@@ -98,4 +98,4 @@ and 16 objectives.
 | Add a turn rule | `Board::canPlace` or `Game::playCard`/`drawCard` |
 | Add an advisor | implement `Advisor`; inject into `Session` |
 | Add a screen | `renderXxx` in `view.cpp` or a page in `desktop.cpp` |
-| Add a log action | `Recorder::recordXxx`, `applyActions` branch, `main` replay |
+| Add a log action | `Recorder::recordXxx`, and its call site in `main`/`control` |

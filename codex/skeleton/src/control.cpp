@@ -1,6 +1,6 @@
 #include "control.hpp"
 
-#include <ostream>
+#include <algorithm>
 
 namespace codex {
 
@@ -63,15 +63,15 @@ Side flip(Side side) { return side == Side::Front ? Side::Back : Side::Front; }
 }
 
 Session::Session()
-    : phase(Phase::Observe),
+    : advisor(std::make_shared<GreedyAdvisor>()),
+      phase(Phase::Observe),
       playerIndex(0),
       handIndex(0),
       side(Side::Front),
       focus(0),
       cursor(0, 0),
       sourceIndex(0),
-      hint(false),
-      advisor(std::make_shared<GreedyAdvisor>()) {}
+      hint(false) {}
 
 Phase Session::getPhase() const { return phase; }
 

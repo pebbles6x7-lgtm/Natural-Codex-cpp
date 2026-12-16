@@ -202,10 +202,6 @@ const Card* PlacedCard::getCard() const { return card; }
 
 Side PlacedCard::getSide() const { return side; }
 
-bool PlacedCard::isCovered(CornerPosition p) const {
-    return covered[static_cast<std::size_t>(p)];
-}
-
 void PlacedCard::markCovered(CornerPosition p) {
     covered[static_cast<std::size_t>(p)] = true;
 }
@@ -539,12 +535,10 @@ void Player::print(std::ostream& out) const {
     out << name << ' ' << score << "pt hand[" << hand.size() << "] " << board;
 }
 
-SoloOpponent::SoloOpponent(SoloLevel level) : resources{}, score(0), level(level) {
+SoloOpponent::SoloOpponent(SoloLevel level) : resources{}, score(0) {
     if (level == SoloLevel::Easy) score = -3;
     if (level == SoloLevel::Hard) score = 3;
 }
-
-SoloLevel SoloOpponent::getLevel() const { return level; }
 
 int SoloOpponent::getScore() const { return score; }
 
@@ -559,8 +553,7 @@ void SoloOpponent::takeResource(Symbol kingdom) { resources.add(kingdom); }
 void SoloOpponent::addScore(int points) { score += points; }
 
 Game::Game()
-    : mode(GameMode::Multi),
-      solo(std::nullopt),
+    : solo(std::nullopt),
       centre{},
       commonObjectives{},
       turnIndex(0),
@@ -603,7 +596,6 @@ Game GameBuilder::build() const {
     sortCards(starters, resources, golds);
 
     Game game;
-    game.mode = solo ? GameMode::Solo : GameMode::Multi;
     game.resourceDeck = Deck(resources, seed);
     game.goldDeck = Deck(golds, seed * 2654435761u + 1u);
 
@@ -644,8 +636,6 @@ Game GameBuilder::build() const {
     }
     return game;
 }
-
-GameMode Game::getMode() const { return mode; }
 
 const SoloOpponent* Game::getSoloOpponent() const {
     return solo ? &*solo : nullptr;

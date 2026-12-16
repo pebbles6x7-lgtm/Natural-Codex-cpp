@@ -44,8 +44,6 @@ enum class CornerPosition : std::uint8_t {
 
 enum class CardKind : std::uint8_t { Resource = 0, Gold = 1, Starter = 2 };
 
-enum class GameMode : std::uint8_t { Multi = 0, Solo = 1 };
-
 enum class SoloLevel : std::uint8_t { Easy = 0, Normal = 1, Hard = 2 };
 
 enum class ObjectiveKind : std::uint8_t {
@@ -111,7 +109,6 @@ public:
     constexpr int getY() const;
     constexpr Coordinate operator+(const Coordinate& other) const;
     constexpr bool operator==(const Coordinate& other) const;
-    constexpr bool operator!=(const Coordinate& other) const;
     void print(std::ostream& out) const;
 
 private:
@@ -135,10 +132,6 @@ constexpr bool Coordinate::operator==(const Coordinate& other) const {
     return x == other.x && y == other.y;
 }
 
-constexpr bool Coordinate::operator!=(const Coordinate& other) const {
-    return !(*this == other);
-}
-
 constexpr bool CoordinateLess::operator()(const Coordinate& a, const Coordinate& b) const {
     return a.getX() < b.getX() || (a.getX() == b.getX() && a.getY() < b.getY());
 }
@@ -160,13 +153,6 @@ inline constexpr CornerPosition opposite(CornerPosition p) {
     return static_cast<CornerPosition>(3 - static_cast<int>(p));
 }
 
-inline constexpr CornerPosition cornerOf(Offset o) {
-    for (int i = 0; i < 4; ++i) {
-        if (kOffsets[i] == o) return static_cast<CornerPosition>(i);
-    }
-    return CornerPosition::TopLeft;
-}
-
 // SymbolCounts: how many symbols of each kind are visible
 class SymbolCounts {
 public:
@@ -174,13 +160,10 @@ public:
     SymbolCounts(int fungi, int plant, int animal, int insect);
 
     int getKingdomCount(Kingdom k) const;
-    int getObjectCount(Object o) const;
     int getCount(Symbol s) const;
 
     void add(Symbol s, int n = 1);
     bool contains(const SymbolCounts& required) const;
-
-    SymbolCounts operator+(const SymbolCounts& other) const;
 
     void print(std::ostream& out) const;
 

@@ -8,7 +8,7 @@
 
 namespace codex {
 
-// Recorder: the action log: seed and commands, enough to rebuild the game
+// Recorder: the action log: seed and commands
 class Recorder {
 public:
     explicit Recorder(std::uint32_t seed, std::vector<std::string> players = {},
@@ -19,8 +19,6 @@ public:
     void recordChoice(int optionIndex);
     void recordSpirit(int player, Kingdom kingdom);
 
-    const std::vector<std::string>& getLines() const;
-
     bool save(const std::string& path) const;
 
 private:
@@ -29,11 +27,5 @@ private:
     int level;
     std::vector<std::string> lines;
 };
-
-bool loadActions(const std::string& path, std::uint32_t& seed,
-                 std::vector<std::string>& lines, std::vector<std::string>* players = nullptr,
-                 int* level = nullptr);
-
-std::string applyActions(Game& game, const std::vector<std::string>& lines);
 
 }

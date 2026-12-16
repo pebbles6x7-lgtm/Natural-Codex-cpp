@@ -21,7 +21,6 @@ struct CardArt {
     bool gold = false;
     bool starter = false;
     bool back = false;
-    bool spirit = false;
 };
 
 void drawCard(HDC dc, RECT area, const CardArt& art, bool selected, bool compact);

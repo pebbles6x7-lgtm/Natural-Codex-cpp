@@ -38,12 +38,6 @@ public:
 
     virtual Recommendation suggest(const Game& game, int playerIndex) const = 0;
 
-    virtual std::vector<ScoredMove> rank(const Game& game, int playerIndex) const = 0;
-
-    virtual std::array<double, 6> drawScores(const Game& game, int playerIndex) const = 0;
-
-    virtual std::array<double, 4> threat(const Game& game, int playerIndex) const = 0;
-
     virtual int chooseSecret(const Game& game, int playerIndex) const = 0;
 };
 
@@ -54,15 +48,7 @@ public:
 
     Recommendation suggest(const Game& game, int playerIndex) const override;
 
-    std::vector<ScoredMove> rank(const Game& game, int playerIndex) const override;
-
-    std::array<double, 6> drawScores(const Game& game, int playerIndex) const override;
-
-    std::array<double, 4> threat(const Game& game, int playerIndex) const override;
-
     int chooseSecret(const Game& game, int playerIndex) const override;
-
-    const Weights& getWeights() const;
 
 private:
     Weights weights;

@@ -234,57 +234,6 @@ const Color kGold = rgb(RGB(200, 155, 60));
 const Color kPale = rgb(RGB(245, 225, 160));
 const Color kBlocked = rgb(RGB(71, 58, 42));
 
-void drawSpiritCard(Graphics& g, REAL x, REAL y, REAL scale, bool selected) {
-    const auto X = [&](REAL value) { return x + value * scale; };
-    const auto Y = [&](REAL value) { return y + value * scale; };
-    const REAL w = 300.0f * scale;
-    const REAL h = 200.0f * scale;
-    const REAL s = scale;
-
-    fillRound(g, Color(55, 20, 30, 22), X(3), Y(4), w, h, 12 * s);
-    fillRound(g, rgb(RGB(252, 249, 241)), X(0), Y(0), w, h, 12 * s);
-    outlineRound(g, kGold, stroke(2.2f, s), X(0), Y(0), w, h, 12 * s);
-    outlineRound(g, Color(180, 200, 155, 60), stroke(1.0f, s),
-                 X(8), Y(8), 284 * s, 184 * s, 9 * s);
-
-    const Color cornerColors[] = {
-        rgb(RGB(214, 90, 68)), rgb(RGB(106, 157, 85)),
-        rgb(RGB(91, 143, 181)), rgb(RGB(141, 94, 155))
-    };
-    const float cornerX[] = {18.0f, 232.0f, 18.0f, 232.0f};
-    const float cornerY[] = {18.0f, 18.0f, 122.0f, 122.0f};
-    for (int i = 0; i < 4; ++i) {
-        fillRound(g, cornerColors[i], X(cornerX[i]), Y(cornerY[i]), 50 * s, 42 * s, 7 * s);
-        outlineRound(g, rgb(RGB(252, 249, 241)), stroke(1.2f, s),
-                     X(cornerX[i]), Y(cornerY[i]), 50 * s, 42 * s, 7 * s);
-    }
-
-    const Pen ring(Color(150, 186, 143, 71), stroke(1.3f, s));
-    g.DrawEllipse(&ring, X(84), Y(34), 132 * s, 132 * s);
-    g.DrawEllipse(&ring, X(94), Y(44), 112 * s, 112 * s);
-
-    auto petal = [&](const Color& color, REAL px, REAL py, REAL pw, REAL ph) {
-        SolidBrush brush(color);
-        g.FillEllipse(&brush, X(px), Y(py), pw * s, ph * s);
-    };
-    petal(rgb(RGB(214, 90, 68)), 132, 48, 36, 48);
-    petal(rgb(RGB(106, 157, 85)), 166, 80, 48, 36);
-    petal(rgb(RGB(91, 143, 181)), 132, 114, 36, 48);
-    petal(rgb(RGB(141, 94, 155)), 86, 80, 48, 36);
-    SolidBrush white(rgb(RGB(252, 249, 241)));
-    g.FillEllipse(&white, X(133), Y(82), 34 * s, 34 * s);
-    outlineRound(g, kGold, stroke(1.3f, s), X(133), Y(82), 34 * s, 34 * s, 17 * s);
-    outlineRound(g, kGold, stroke(1.0f, s), X(144), Y(93), 12 * s, 12 * s, 6 * s);
-
-    centeredText(g, L"Spirit", X(30), Y(170), 240 * s, 24 * s,
-                 std::max(8.0f, 15.0f * s), darken(kGold, 0.72f), true,
-                 s > 0.55f ? L"Georgia" : L"Segoe UI");
-
-    if (selected) {
-        outlineRound(g, kGold, std::max(2.0f, 2.3f * s), X(1), Y(1), w - 2 * s, h - 2 * s, 11 * s);
-    }
-}
-
 } // namespace
 
 void drawMark(HDC dc, RECT area, Mark mark, COLORREF color, COLORREF paper) {
@@ -337,7 +286,6 @@ void drawCard(HDC dc, RECT area, const CardArt& art, bool selected, bool compact
 
         const Palette palette = paletteFor(art.emblem, art.starter);
         const Color field = art.gold ? darken(palette.field, 0.88f) : palette.field;
-        const Color iconColor = art.gold ? rgb(RGB(126, 92, 42)) : palette.deep;
 
         fillRound(g, Color(60, 20, 28, 16), X(3), Y(4), w, h, 12 * s);
 
@@ -504,8 +452,9 @@ void MycologyPlate::paint(HDC dc, RECT area) const {
     {
         Gdiplus::Graphics painter(dc);
         painter.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-        painter.DrawImage(image, points[0].x, points[0].y,
-                          points[1].x - points[0].x, points[1].y - points[0].y);
+        painter.DrawImage(image, static_cast<INT>(points[0].x), static_cast<INT>(points[0].y),
+                          static_cast<INT>(points[1].x - points[0].x),
+                          static_cast<INT>(points[1].y - points[0].y));
     }
     RestoreDC(dc, context);
 }

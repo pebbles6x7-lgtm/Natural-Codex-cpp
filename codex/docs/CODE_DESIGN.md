@@ -4,8 +4,7 @@ C++17 · LO02 project · implementation reference
 
 Two front ends share one rules engine and one data pipeline:
 
-- `bin\codex.exe` — terminal game: solo, local pass-and-play, LAN host/join,
-  `text`, `dump`, `replay`, `frame`, `glyphs`;
+- `bin\codex.exe` — terminal menu game: solo, local pass-and-play, LAN host/join;
 - `bin\codex-desktop.exe` — Windows GUI (Win32/GDI+): solo, pass-and-play, LAN
   host/join. It starts `codex.exe`, parses the terminal screen and sends keys back;
   rules and replay stay in the engine.
@@ -20,7 +19,7 @@ Two front ends share one rules engine and one data pipeline:
 | `Session` | Keyboard state machine: Observe, Place, Draw. It stores no game. |
 | `Terminal`, `Canvas`, `Layout`, `render*` | Terminal I/O, character buffer, diff output and screens. |
 | `desktop/*` | Win32 GUI, engine process adapter, screen parser and vector card art. |
-| `Recorder`, `applyActions` | Text action log and replay. |
+| `Recorder` | Text action log for deterministic matches. |
 | `LanRoom`, `joinLan` | TCP transport of screens and keys; the host owns the game. |
 | `recommend` | Stateless strategy layer (`Advisor`, `GreedyAdvisor`). |
 
@@ -54,8 +53,8 @@ Tybor resources ignore spirit cards that have no kingdom.
 ### Advisor
 
 `GreedyAdvisor` builds `Board` previews instead of copying the whole `Game`, scores
-each legal placement once through shared `evaluatedMoves` (used by `suggest` and
-`rank`), and keeps the three `Weights` fields (`cardPoints`, `shape`, `near`).
+each legal placement once through `evaluatedMoves`, and keeps the three `Weights`
+fields (`cardPoints`, `shape`, `near`).
 `near` lives inside the partial diagonal/elbow estimator. There is one concrete
 advisor; callers depend on `Advisor`.
 
@@ -86,12 +85,11 @@ a 65,536-byte payload cap. Lobby joins use `CN1`; names must be distinct.
 
 A disconnect or protocol error ends the room; accepted actions are already saved.
 
-## Replay
+## Action log
 
 `replay.txt` stores the seed, ordered seat names and accepted command lines:
-`play`, `draw`, `choose` and `spirit`. `applyActions` refuses any illegal line
-instead of skipping it. Replaying with the same seed and lines reconstructs the
-match deterministically; `dump` exercises this path.
+`play`, `draw`, `choose` and `spirit`. The same seed and lines reconstruct the
+match deterministically. The game writes the log; it has no in-program replay mode.
 
 ## Build and verification
 
@@ -100,6 +98,6 @@ resources with `rc`, links `codex.exe` and `codex-desktop.exe` (GUI libraries:
 `user32`, `gdi32`, `gdiplus`, `shlwapi`). The terminal target has no third-party
 dependency.
 
-Checks performed during development: terminal `dump`/`replay`, desktop solo play
-through endgame and spirit colour selection, LAN loopback matches with 2–4 seats,
-and fixed-screen rendering for layout inspection. See the report for results.
+Checks performed during development: terminal menu play, desktop solo play through
+endgame and spirit colour selection, LAN loopback matches with 2–4 seats, and
+fixed-screen rendering for layout inspection. See the report for results.

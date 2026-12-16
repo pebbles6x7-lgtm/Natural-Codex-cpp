@@ -16,28 +16,28 @@ bin\codex-desktop.exe    Windows GUI
 ```
 
 The project has no third-party dependency. The desktop target links the Windows
-system libraries `user32`, `gdi32`, `gdiplus` and `shlwapi`. For a POSIX C++17
-toolchain, `skeleton/src/*.cpp` (without `desktop/`) builds the terminal engine.
+system libraries `user32`, `gdi32`, `gdiplus` and `shlwapi`. A CMake 3.20+ build is
+available from the repository root:
+
+```
+cmake -S . -B build
+cmake --build build --parallel
+```
+
+On Windows, `CMakeLists.txt` supports both the MSVC and MinGW Makefiles generators.
+For a POSIX C++17 toolchain, `skeleton/src/*.cpp` (without `desktop/`) builds the
+terminal engine.
 
 ## Run
 
 ```
 bin\codex.exe             menu: solo, 2-4 seats, LAN host or join
-bin\codex.exe text NAME   plain text mode: one command per line
-bin\codex.exe solo        solo game against Tybor
-bin\codex.exe multi N     N-player pass-and-play
-bin\codex.exe host N NAME host a LAN room
-bin\codex.exe join IP NAME join a LAN room
-bin\codex.exe dump        a bot plays a whole game and writes replay.txt
-bin\codex.exe replay      rebuilds the game from replay.txt
-bin\codex.exe frame       renders one frame to stdout
-bin\codex.exe glyphs      checks glyph availability
 bin\codex-desktop.exe     Windows GUI: solo, pass-and-play, LAN host/join
 ```
 
 | Key | Action |
 |---|---|
-| arrows | move the cursor, or choose a slot to place on |
+| arrows | browse focus items, or move the cursor over legal placements |
 | 1 2 3 | pick a card from the hand during card selection |
 | 1–6 | choose a market card or deck during the draw phase |
 | r | flip the chosen card |
@@ -65,7 +65,7 @@ its own screen; the frame protocol is documented in `docs/CODE_DESIGN.md`.
 
 | Path | Contents |
 |---|---|
-| `skeleton/include`, `skeleton/src` | engine, control, terminal view, replay and LAN |
+| `skeleton/include`, `skeleton/src` | engine, control, terminal view and LAN |
 | `desktop/` | Windows GUI, engine process adapter and vector card art |
 | `docs/DESIGN.md` | concise architecture and extension reference |
 | `docs/CODE_DESIGN.md` | current implementation reference |
@@ -79,9 +79,8 @@ header, so the desktop and terminal front ends share the same rules.
 
 ## Determinism
 
-A replay stores the seed and accepted actions. Multiplayer saves the ordered seat
-names as well. `dump` makes a solo replay for a quick check. Local matches and LAN
-hosts write `replay.txt`. The `replay` command rebuilds the match from that file.
+A match is determined by its seed and accepted actions. Multiplayer saves the
+ordered seat names as well. Local matches and LAN hosts write `replay.txt`.
 
 ## Artwork
 

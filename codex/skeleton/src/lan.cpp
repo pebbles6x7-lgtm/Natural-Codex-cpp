@@ -11,8 +11,12 @@
 #include <utility>
 
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #ifdef _MSC_VER
@@ -70,7 +74,7 @@ public:
         if (handle == kInvalidSocket) throw std::runtime_error("could not open a socket");
     }
 
-    Socket(Socket&& other) noexcept : handle(std::exchange(other.handle, kInvalidSocket)) {}
+    Socket(Socket&& other) : handle(std::exchange(other.handle, kInvalidSocket)) {}
     Socket(const Socket&) = delete;
     Socket& operator=(const Socket&) = delete;
 
@@ -238,7 +242,7 @@ bool allowedKey(char key) {
     return std::string_view("123456UDLRrwh Q").find(key) != std::string_view::npos;
 }
 
-void reject(const Socket& peer, const std::string& reason) noexcept {
+void reject(const Socket& peer, const std::string& reason) {
     try {
         peer.sendMessage('X', reason);
     } catch (const std::exception&) {
@@ -341,7 +345,7 @@ char LanRoom::readKey(int seat) {
     return message.body.front();
 }
 
-void LanRoom::close(const std::string& reason) noexcept {
+void LanRoom::close(const std::string& reason) {
     for (const Socket& peer : connection->peers) reject(peer, reason);
     connection->peers.clear();
 }

@@ -99,7 +99,7 @@ private:
     HWND field(const wchar_t* value, int length);
     std::wstring input(HWND edit) const;
     void action(int value);
-    void launch(const std::vector<std::wstring>& args);
+    void launch(const std::string& menuInput);
     void submit();
     void timer();
     void leave(bool closeWindow = false);
@@ -318,7 +318,6 @@ desktop::CardArt readFace(const desktop::Screen& screen,int x,int y) {
     art.gold=point && score.color==33;
     art.starter=palette.emblem==Mark::Starter;
     art.back=point==0 && !art.starter;
-    art.spirit=palette.emblem==Mark::Spirit;
     art.corners={markOf(readCell(screen,x,y)),markOf(readCell(screen,x+8,y)),
                  markOf(readCell(screen,x,y+2)),markOf(readCell(screen,x+8,y+2))};
     return art;
@@ -533,7 +532,6 @@ void Window::overlay(const Paint& p, Stage current) {
         art.emblem=Mark::Spirit;
         art.corners={Mark::Closed,Mark::Closed,Mark::Empty,Mark::Empty};
         art.points=L'0';
-        art.spirit=true;
         desktop::drawCard(p.dc,box(112,326,300,200),art,true,false);
         p.text(L"Spirit card",box(112,538,300,28),16,secondary,FW_NORMAL,L"Georgia",
                DT_CENTER|DT_SINGLELINE|DT_VCENTER);
@@ -666,32 +664,50 @@ std::wstring Window::input(HWND edit) const {
     return value;
 }
 
-void Window::launch(const std::vector<std::wstring>& args) {
-    if (engine.launch(args)) {
+void Window::launch(const std::string& menuInput) {
+    if (engine.launch() && engine.send(menuInput)) {
         ended=false;
         closeAfterMatch=false;
         captionStage=Stage::Ended;
         leaving=0;
         switchPage(Page::Match);
     } else {
+        engine.stop();
         MessageBoxW(handle,L"The game engine could not start. Keep codex.exe beside this application.",
                     L"Codex Naturalis",MB_OK|MB_ICONWARNING);
     }
 }
 
+std::string utf8(const std::wstring& value) {
+    const int size=WideCharToMultiByte(CP_UTF8,0,value.data(),static_cast<int>(value.size()),
+                                       nullptr,0,nullptr,nullptr);
+    std::string result(static_cast<std::size_t>(std::max(0,size)),'\0');
+    WideCharToMultiByte(CP_UTF8,0,value.data(),static_cast<int>(value.size()),
+                        result.data(),size,nullptr,nullptr);
+    return result;
+}
+
 void Window::submit() {
-    if (page==Page::Local) { launch({L"multi",std::to_wstring(seats)}); return; }
+    if (page==Page::Local) {
+        std::string menu=std::to_string(seats)+'\n';
+        for (int seat=1; seat<=seats; ++seat) menu+="player "+std::to_string(seat)+'\n';
+        launch(menu);
+        return;
+    }
     if (page!=Page::Host && page!=Page::Join) return;
     const auto value=input(name), number=input(port);
-    const int bytes=WideCharToMultiByte(CP_UTF8,0,value.data(),static_cast<int>(value.size()),nullptr,0,nullptr,nullptr);
+    const int bytes=static_cast<int>(utf8(value).size());
     if (value.find_first_not_of(L' ')==value.npos || bytes>18 || number.empty() ||
         number.find_first_not_of(L"0123456789")!=number.npos || std::stoul(number)==0 || std::stoul(number)>65535) {
         message=L"Use a short player name and a TCP port from 1 to 65535.";
         InvalidateRect(handle,nullptr,FALSE);
         return;
     }
-    if (page==Page::Host) launch({L"host",std::to_wstring(seats),value,number});
-    else launch({L"join",input(address),value,number});
+    if (page==Page::Host) {
+        launch("H\n"+std::to_string(seats)+'\n'+utf8(value)+'\n'+utf8(number)+'\n');
+    } else {
+        launch("J\n"+utf8(input(address))+'\n'+utf8(number)+'\n'+utf8(value)+'\n');
+    }
 }
 
 void Window::leave(bool closeWindow) {
@@ -715,7 +731,7 @@ void Window::action(int value) {
     else if (value>=seatAction+2 && value<=seatAction+4) {
         seats=value-seatAction;
         InvalidateRect(handle,nullptr,FALSE);
-    } else if (page==Page::Menu && value=='s') launch({L"solo"});
+    } else if (page==Page::Menu && value=='s') launch("1\nplayer\n\n");
     else if (page==Page::Match && !ended && !leaving) {
         const Stage current=stage();
         if (value=='Q') { leave(); return; }

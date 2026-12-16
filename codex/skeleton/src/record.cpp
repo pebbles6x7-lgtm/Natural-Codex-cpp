@@ -37,8 +37,6 @@ void Recorder::recordSpirit(int player, Kingdom kingdom) {
                     std::to_string(static_cast<int>(kingdom)));
 }
 
-const std::vector<std::string>& Recorder::getLines() const { return lines; }
-
 bool Recorder::save(const std::string& path) const {
     std::ofstream out(path);
     if (!out) return false;
@@ -50,91 +48,6 @@ bool Recorder::save(const std::string& path) const {
         out << line << '\n';
     }
     return static_cast<bool>(out);
-}
-
-bool loadActions(const std::string& path, std::uint32_t& seed,
-                 std::vector<std::string>& lines, std::vector<std::string>* players,
-                 int* level) {
-    std::ifstream in(path);
-    if (!in) return false;
-
-    lines.clear();
-    if (players != nullptr) players->clear();
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty()) continue;
-        if (line.rfind("seed ", 0) == 0) {
-            seed = static_cast<std::uint32_t>(std::stoul(line.substr(5)));
-            continue;
-        }
-        if (line.rfind("player ", 0) == 0) {
-            if (players != nullptr) players->push_back(line.substr(7));
-            continue;
-        }
-        if (line.rfind("level ", 0) == 0) {
-            if (level != nullptr) *level = std::stoi(line.substr(6));
-            continue;
-        }
-        lines.push_back(line);
-    }
-    return true;
-}
-
-std::string applyActions(Game& game, const std::vector<std::string>& lines) {
-    for (const std::string& line : lines) {
-        std::istringstream in(line);
-        std::string kind;
-        in >> kind;
-
-        if (kind == "choose") {
-            int option = 0;
-            in >> option;
-            if (!in) return "malformed line: " + line;
-            try {
-                game.chooseSecretObjective(option);
-            } catch (const Exception& error) {
-                return error.getInfo();
-            }
-        } else if (kind == "play") {
-            int player = 0;
-            int handIndex = 0;
-            std::string side;
-            int x = 0;
-            int y = 0;
-            in >> player >> handIndex >> side >> x >> y;
-            if (!in) return "malformed line: " + line;
-            const Side face = side == "B" ? Side::Back : Side::Front;
-            try {
-                game.playCard(player, handIndex, face, Coordinate{x, y});
-            } catch (const Exception& error) {
-                return error.getInfo();
-            }
-        } else if (kind == "spirit") {
-            int player = 0;
-            int kingdom = 0;
-            in >> player >> kingdom;
-            if (!in) return "malformed line: " + line;
-            try {
-                if (!isKingdom(static_cast<Symbol>(kingdom))) return "bad kingdom: " + line;
-                game.declareSpirit(static_cast<Kingdom>(kingdom));
-            } catch (const Exception& error) {
-                return error.getInfo();
-            }
-        } else if (kind == "draw") {
-            int player = 0;
-            int source = 0;
-            in >> player >> source;
-            if (!in) return "malformed line: " + line;
-            try {
-                game.drawCard(player, static_cast<DrawSource>(source));
-            } catch (const Exception& error) {
-                return error.getInfo();
-            }
-        } else {
-            return "unknown action: " + line;
-        }
-    }
-    return {};
 }
 
 }

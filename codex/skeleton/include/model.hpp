@@ -155,7 +155,6 @@ public:
     const Card* getCard() const;
     Side getSide() const;
 
-    bool isCovered(CornerPosition p) const;
     void markCovered(CornerPosition p);
 
     void print(std::ostream& out) const;
@@ -239,7 +238,6 @@ public:
     explicit SoloOpponent(SoloLevel level = SoloLevel::Normal);
 
     int getScore() const;
-    SoloLevel getLevel() const;
     int getResourceCount(Kingdom kingdom) const;
 
     bool canPay(const Card& card) const;
@@ -249,7 +247,6 @@ public:
 private:
     SymbolCounts resources;
     int score;
-    SoloLevel level;
 };
 
 enum class TurnState : std::uint8_t { Place, Draw };
@@ -259,8 +256,6 @@ class GameBuilder;
 // Game: the turn: whose turn it is, the centre, the decks and the two end conditions
 class Game {
 public:
-    GameMode getMode() const;
-
     const SoloOpponent* getSoloOpponent() const;
 
     int getSecretChooser() const;
@@ -302,7 +297,6 @@ private:
     void tyborTurn();
     bool matchesObjective(const Card& card) const;
 
-    GameMode mode;
     std::optional<SoloOpponent> solo;
     std::vector<Player> players;
     Deck resourceDeck;

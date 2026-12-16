@@ -114,13 +114,12 @@ std::wstring Screen::line(int row) const {
 
 MatchProcess::~MatchProcess() { stop(); }
 
-bool MatchProcess::launch(const std::vector<std::wstring>& arguments) {
+bool MatchProcess::launch() {
     stop();
     display = Screen{};
     const auto folder = applicationDirectory();
     const auto engine = folder / L"codex.exe";
     std::wstring command = quote(engine.wstring());
-    for (const auto& arg : arguments) command += L" " + quote(arg);
 
     SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE childIn = nullptr;
@@ -169,6 +168,12 @@ bool MatchProcess::collect() {
 bool MatchProcess::send(char key) {
     DWORD size = 0;
     return input && WriteFile(input, &key, 1, &size, nullptr) && size == 1;
+}
+
+bool MatchProcess::send(std::string_view text) {
+    DWORD size = 0;
+    return input && WriteFile(input, text.data(), static_cast<DWORD>(text.size()), &size, nullptr) &&
+           size == text.size();
 }
 
 bool MatchProcess::alive() const { return process && WaitForSingleObject(process, 0) == WAIT_TIMEOUT; }

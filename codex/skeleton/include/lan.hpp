@@ -24,7 +24,7 @@ public:
     const std::vector<std::string>& getNames() const;
     void sendViews(int activeSeat, const Canvas& active, const Canvas& waiting, bool finished);
     char readKey(int seat);
-    void close(const std::string& reason) noexcept;
+    void close(const std::string& reason);
 
 private:
     struct Impl;

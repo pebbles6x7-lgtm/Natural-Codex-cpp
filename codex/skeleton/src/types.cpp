@@ -48,10 +48,6 @@ int SymbolCounts::getKingdomCount(Kingdom k) const {
     return counts[static_cast<std::size_t>(k)];
 }
 
-int SymbolCounts::getObjectCount(Object o) const {
-    return counts[static_cast<std::size_t>(o)];
-}
-
 int SymbolCounts::getCount(Symbol s) const {
     if (s == Symbol::Hidden) return 0;
     return counts[static_cast<std::size_t>(s)];
@@ -68,14 +64,6 @@ bool SymbolCounts::contains(const SymbolCounts& required) const {
         if (counts[i] < required.counts[i]) return false;
     }
     return true;
-}
-
-SymbolCounts SymbolCounts::operator+(const SymbolCounts& other) const {
-    SymbolCounts sum;
-    for (std::size_t i = 0; i < counts.size(); ++i) {
-        sum.counts[i] = counts[i] + other.counts[i];
-    }
-    return sum;
 }
 
 void SymbolCounts::print(std::ostream& out) const {

@@ -1,7 +1,5 @@
 #include "recommend.hpp"
 
-#include <algorithm>
-#include <map>
 #include <optional>
 #include <vector>
 
@@ -14,12 +12,11 @@ struct Plan {
     bool wantsSymbol = false;
 };
 
-std::vector<const Objective*> objectivesOf(const Game& game, int playerIndex,
-                                           bool fullInformation) {
+std::vector<const Objective*> objectivesOf(const Game& game, int playerIndex) {
     std::vector<const Objective*> list = game.getCommonObjectives();
     const Objective* secret = game.getPlayers()[static_cast<std::size_t>(playerIndex)]
                                   .getSecretObjective();
-    if (fullInformation && secret != nullptr) list.push_back(secret);
+    if (secret != nullptr) list.push_back(secret);
     return list;
 }
 
@@ -205,10 +202,8 @@ Advisor::~Advisor() {}
 
 GreedyAdvisor::GreedyAdvisor(const Weights& weights) : weights(weights) {}
 
-const Weights& GreedyAdvisor::getWeights() const { return weights; }
-
 Recommendation GreedyAdvisor::suggest(const Game& game, int playerIndex) const {
-    const std::vector<const Objective*> objectives = objectivesOf(game, playerIndex, true);
+    const std::vector<const Objective*> objectives = objectivesOf(game, playerIndex);
 
     Recommendation out;
     if (game.getTurnState() == TurnState::Draw) {
@@ -230,23 +225,6 @@ Recommendation GreedyAdvisor::suggest(const Game& game, int playerIndex) const {
         }
     }
     return out;
-}
-
-std::vector<ScoredMove> GreedyAdvisor::rank(const Game& game, int playerIndex) const {
-    std::vector<ScoredMove> moves;
-    if (game.getTurnState() == TurnState::Draw) return moves;
-
-    return evaluatedMoves(game, playerIndex, weights, objectivesOf(game, playerIndex, true));
-}
-
-std::array<double, 4> GreedyAdvisor::threat(const Game& game, int playerIndex) const {
-    const Plan plan = makePlan(objectivesOf(game, playerIndex, false));
-    std::array<double, 4> scores{};
-    for (int slot = 0; slot < 4; ++slot) {
-        scores[static_cast<std::size_t>(slot)] =
-            centreValue(game.getCentre()[static_cast<std::size_t>(slot)], plan);
-    }
-    return scores;
 }
 
 double objectiveProgress(const Game& game, int playerIndex, const Objective& objective,
@@ -277,21 +255,6 @@ int GreedyAdvisor::chooseSecret(const Game& game, int playerIndex) const {
         }
     }
     return best;
-}
-
-std::array<double, 6> GreedyAdvisor::drawScores(const Game& game, int playerIndex) const {
-    const Plan plan = makePlan(objectivesOf(game, playerIndex, true));
-    std::array<double, 6> out{};
-    for (int slot = 0; slot < 4; ++slot) {
-        const DrawSource source = static_cast<DrawSource>(slot);
-        out[static_cast<std::size_t>(slot)] =
-            isAvailable(game, source)
-                ? centreValue(game.getCentre()[static_cast<std::size_t>(slot)], plan)
-                : -1e9;
-    }
-    out[4] = isAvailable(game, DrawSource::ResourceDeck) ? 0.0 : -1e9;
-    out[5] = isAvailable(game, DrawSource::GoldDeck) ? 0.0 : -1e9;
-    return out;
 }
 
 }
